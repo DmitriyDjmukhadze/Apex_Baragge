@@ -1,4 +1,4 @@
-# Visual Studio 2015 user specific files
+# Visual Studio user-specific files
 .vs/
 
 # Compiled Object files
@@ -15,6 +15,9 @@
 *.so
 *.dylib
 *.dll
+
+# Debug symbols
+*.pdb
 
 # Fortran module files
 *.mod
@@ -73,3 +76,11 @@ Plugins/**/Intermediate/*
 
 # Cache files for the editor to use
 DerivedDataCache/*
+
+# Share the precompiled Windows Editor module
+!/Binaries/Win64/
+/Binaries/Win64/*
+
+!/Binaries/Win64/UnrealEditor-Apex_baragge.dll
+!/Binaries/Win64/UnrealEditor.modules
+!/Binaries/Win64/Apex_baraggeEditor.target

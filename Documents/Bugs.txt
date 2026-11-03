@@ -4,4 +4,6 @@
 Техникой: 
 переворачивается на влд и газует назад - получается полет.
 
+MISSLE follows on "C" camera Mode - not fixed
 
+SCROLLING with a mouse - Zoom in and Zoon out

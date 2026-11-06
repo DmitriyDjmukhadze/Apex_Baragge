@@ -10,7 +10,11 @@ public class Apex_baragge : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] {  });
+        PrivateDependencyModuleNames.AddRange(new string[]
+        {
+            "UMG",
+            "SlateCore"
+        });
 
         PublicDependencyModuleNames.AddRange(new string[]
         {

@@ -1,0 +1,211 @@
+#include "AircraftFlightModel.h"
+#include "Math/RotationMatrix.h"
+
+namespace AirModel
+{
+    double Positive(double V, double Fallback, double Min = 0.001)
+    {
+        return FMath::IsFinite(V) ? FMath::Max(V, Min) : Fallback;
+    }
+    FVector Limit(const FVector& V, const FVector& Max)
+    {
+        return FVector(FMath::Clamp(V.X, -Max.X, Max.X),
+            FMath::Clamp(V.Y, -Max.Y, Max.Y), FMath::Clamp(V.Z, -Max.Z, Max.Z));
+    }
+}
+
+double FAircraftFlightModel::LiftCoefficient(double Alpha, const FAircraftFlightSettings& S)
+{
+    const double Stall = FMath::DegreesToRadians(FMath::Clamp(S.StallAngleDegrees, 5.0, 35.0));
+
+    const double Linear = S.LiftAtZeroAlpha + AirModel::Positive(S.LiftSlopePerRadian, 4.5) * Alpha;
+
+    const double Blend = FMath::Clamp((FMath::Abs(Alpha) - Stall) / FMath::DegreesToRadians(20.0), 0.0, 1.0);
+
+    // Beyond stall the linear lift law gives way to a separated-flow approximation.
+    return FMath::Lerp(FMath::Clamp(Linear, -1.6, 1.6), 1.1 * FMath::Sin(2.0 * Alpha), Blend);
+}
+
+bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSettings& S,
+
+    const FVector& TargetCm, double MinimumAltitudeCm, double GravityMps2, double Dt)
+{
+
+    if (!FMath::IsFinite(Dt) || Dt <= 0.0 || Dt > 0.05 || TargetCm.ContainsNaN()
+        || X.PositionCm.ContainsNaN() || X.VelocityMps.ContainsNaN()
+        || X.AngularVelocityBody.ContainsNaN() || X.Orientation.ContainsNaN()) return false;
+
+    const double Mass = AirModel::Positive(S.MassKg, 10000.0, 1.0);
+
+    const double Area = AirModel::Positive(S.WingAreaM2, 50.0, 0.1);
+
+    const double Span = AirModel::Positive(S.WingSpanM, 11.0, 0.1);
+
+    const double Chord = AirModel::Positive(S.MeanChordM, 4.5, 0.1);
+
+    const double G = AirModel::Positive(FMath::Abs(GravityMps2), 9.81, 0.01);
+
+    const double Speed = X.VelocityMps.Size();
+
+    if (!FMath::IsFinite(Speed) || Speed > 2000.0)
+        return false;
+
+    X.Orientation.Normalize();
+
+    const FVector Forward = X.Orientation.GetAxisX();
+
+    const FVector Up = X.Orientation.GetAxisZ();
+
+    const FVector LocalV = X.Orientation.UnrotateVector(X.VelocityMps);
+
+    const FVector AirDirection = Speed > 0.1 ? X.VelocityMps / Speed : Forward;
+
+    const double Alpha = FMath::Atan2(-LocalV.Z, FMath::Max(LocalV.X, 0.01));
+
+    const double Beta = FMath::Atan2(LocalV.Y, FMath::Max(FMath::Abs(LocalV.X), 0.01));
+
+    const double Q = 0.5 * AirModel::Positive(S.AirDensityKgM3, 1.225) * Speed * Speed;
+
+    const double Cl = LiftCoefficient(Alpha, S);
+
+    const double Cd = AirModel::Positive(S.ParasiticDrag, 0.025, 0.0)
+        + AirModel::Positive(S.InducedDrag, 0.08, 0.0) * Cl * Cl
+        + 0.9 * FMath::Square(FMath::Sin(Alpha)) + 0.6 * FMath::Square(FMath::Sin(Beta));
+
+    const FVector LiftDirection = FVector::VectorPlaneProject(Up, AirDirection).GetSafeNormal();
+
+    const FVector SideDirection = FVector::VectorPlaneProject(X.Orientation.GetAxisY(), AirDirection).GetSafeNormal();
+
+    const FVector Lift = LiftDirection * (Q * Area * Cl);
+
+    const FVector Drag = -AirDirection * (Q * Area * Cd);
+
+    const FVector SideForce = -SideDirection * (Q * Area * 0.6 * FMath::Sin(Beta));
+
+
+
+    const FVector ToGoal = TargetCm - X.PositionCm;
+
+    const double DesiredYaw = FMath::RadiansToDegrees(FMath::Atan2(ToGoal.Y, ToGoal.X));
+
+    const double CurrentYaw = X.Orientation.Rotator().Yaw;
+
+    const double HeadingError = FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(CurrentYaw, DesiredYaw));
+
+    const double LookAhead = FMath::Max(500.0, Speed * AirModel::Positive(S.GuidanceLookAheadSeconds, 10.0, 2.0));
+
+    const double LateralAcceleration = 2.0 * Speed * Speed / LookAhead
+        * FMath::Sin(FMath::Clamp(HeadingError, -PI / 2.0, PI / 2.0));
+
+
+    const double BankLimit = FMath::DegreesToRadians(FMath::Clamp(S.MaxBankDegrees, 5.0, 70.0));
+
+    const double Bank = FMath::Clamp(FMath::Atan2(LateralAcceleration, G), -BankLimit, BankLimit);
+
+    const double AltitudeErrorM = (FMath::Max(TargetCm.Z, MinimumAltitudeCm) - X.PositionCm.Z) * 0.01;
+
+    const double ClimbLimit = AirModel::Positive(S.MaxClimbSpeedMps, 25.0, 1.0);
+
+    const double Climb = FMath::Clamp(AltitudeErrorM * 0.08, -ClimbLimit, ClimbLimit);
+
+    const double Gamma = FMath::Asin(FMath::Clamp(Climb / FMath::Max(Speed, 10.0), -0.5, 0.5));
+
+    const double RequiredCl = Mass * G / FMath::Max(Q * Area * FMath::Cos(Bank), 1.0);
+
+    const double TrimAlpha = FMath::Clamp((RequiredCl - S.LiftAtZeroAlpha)
+        / AirModel::Positive(S.LiftSlopePerRadian, 4.5), -0.05,
+        FMath::DegreesToRadians(FMath::Clamp(S.StallAngleDegrees - 3.0, 2.0, 30.0)));
+
+
+    double Pitch = FMath::Clamp(Gamma + TrimAlpha, FMath::DegreesToRadians(-15.0),
+        FMath::DegreesToRadians(FMath::Clamp(S.MaxPitchDegrees, 5.0, 40.0)));
+
+
+    if (Speed < AirModel::Positive(S.MinimumControlSpeedMps, 65.0, 5.0))
+        Pitch = FMath::Min(Pitch, FMath::DegreesToRadians(-8.0));
+
+
+    const FVector DesiredForward = FRotator(FMath::RadiansToDegrees(Pitch), CurrentYaw, 0.0).Vector();
+
+    const FVector LevelRight = FVector::CrossProduct(FVector::UpVector, DesiredForward).GetSafeNormal();
+
+    const FVector LevelUp = FVector::CrossProduct(DesiredForward, LevelRight).GetSafeNormal();
+
+    const FVector DesiredUp = LevelUp * FMath::Cos(Bank) + LevelRight * FMath::Sin(Bank);
+
+    const FQuat DesiredQ = FRotationMatrix::MakeFromXZ(DesiredForward, DesiredUp).ToQuat();
+    FQuat Error = DesiredQ * X.Orientation.Inverse();
+
+    if (Error.W < 0.0)
+        Error = Error * -1.0;
+
+    FVector ErrorAxis;
+
+    double ErrorAngle;
+
+    Error.ToAxisAndAngle(ErrorAxis, ErrorAngle);
+
+    const FVector AngleLocal = X.Orientation.UnrotateVector(ErrorAxis * ErrorAngle);
+
+    const double YawRate = G * FMath::Tan(Bank) / FMath::Max(Speed, 10.0);
+
+    FVector DesiredOmega = AngleLocal * 1.8
+        + X.Orientation.UnrotateVector(FVector::UpVector * YawRate);
+
+    DesiredOmega = AirModel::Limit(DesiredOmega, FVector(
+        FMath::DegreesToRadians(AirModel::Positive(S.MaxRollRateDegrees, 45.0, 1.0)),
+        FMath::DegreesToRadians(AirModel::Positive(S.MaxPitchRateDegrees, 20.0, 1.0)), 0.4));
+
+    const FVector Inertia(FMath::Max(S.InertiaKgM2.X, 1.0),
+        FMath::Max(S.InertiaKgM2.Y, 1.0), FMath::Max(S.InertiaKgM2.Z, 1.0));
+
+    const FVector Demand = Inertia * (DesiredOmega - X.AngularVelocityBody) * 5.0;
+
+
+    // Control moments are limited by dynamic pressure and geometry, not by
+    // setting rotation directly. At zero airspeed the control surfaces lose authority.
+    const FVector MaxMoment = FVector(Span * 0.08, Chord * 0.12, Span * 0.06) * (Q * Area);
+
+    const FVector ControlMoment = AirModel::Limit(Demand, MaxMoment);
+
+    const FVector AeroDamping = -X.AngularVelocityBody * FVector(Span * Span * 0.06,
+        Chord * Chord * 0.10, Span * Span * 0.08) * (Q * Area / FMath::Max(2.0 * Speed, 1.0));
+
+
+    const FVector AngularMomentum = Inertia * X.AngularVelocityBody;
+
+    const FVector AngularAcceleration = (ControlMoment + AeroDamping
+        - FVector::CrossProduct(X.AngularVelocityBody, AngularMomentum)) / Inertia;
+
+    const double ThrustMax = AirModel::Positive(S.MaxThrustNewtons, 80000.0, 0.0);
+
+    const double Cruise = AirModel::Positive(S.CruiseSpeedMps, 140.0, 10.0);
+    const double TurnBlend = FMath::GetMappedRangeValueClamped(FVector2D(15.0, 55.0), FVector2D(0.0, 1.0),
+        FMath::RadiansToDegrees(FMath::Max(FMath::Abs(HeadingError), FMath::Abs(Bank))));
+    const bool bTurnSpeedLimited = S.TurnSpeedMps > 0.0 && S.TurnSpeedMps < Cruise;
+    const double TargetSpeed = bTurnSpeedLimited ? FMath::Lerp(Cruise, S.TurnSpeedMps, TurnBlend) : Cruise;
+    const double SpeedBrake = bTurnSpeedLimited ? FMath::Clamp((Speed - TargetSpeed) * 0.25, 0.0, 5.0) : 0.0;
+    X.Throttle = FMath::Clamp(Q * Area * Cd / FMath::Max(ThrustMax, 1.0)
+        + (TargetSpeed - Speed) * 0.025, 0.0, 1.0);
+
+    const FVector Force = Lift + Drag + SideForce + Forward * (ThrustMax * X.Throttle)
+        + FVector(0.0, 0.0, -Mass * G) - AirDirection * (Mass * SpeedBrake);
+
+    X.VelocityMps += Force / Mass * Dt;
+    if (S.SpeedLimitMps > 0.0) X.VelocityMps = X.VelocityMps.GetClampedToMaxSize(S.SpeedLimitMps);
+    X.PositionCm += X.VelocityMps * (Dt * 100.0);
+    X.AngularVelocityBody += AngularAcceleration * Dt;
+
+    const double Omega = X.AngularVelocityBody.Size();
+
+    if (Omega > 0.000001)
+        X.Orientation = X.Orientation * FQuat(X.AngularVelocityBody / Omega, Omega * Dt);
+
+    X.Orientation.Normalize();
+    X.AlphaDegrees = FMath::RadiansToDegrees(Alpha);
+    X.bStalled = FMath::Abs(X.AlphaDegrees) > FMath::Clamp(S.StallAngleDegrees, 5.0, 35.0);
+    X.LoadFactor = Lift.Size() / (Mass * G);
+
+    return !X.PositionCm.ContainsNaN() && !X.VelocityMps.ContainsNaN()
+        && !X.Orientation.ContainsNaN() && !X.AngularVelocityBody.ContainsNaN();
+}

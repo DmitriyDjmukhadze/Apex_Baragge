@@ -1,0 +1,177 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "AircraftFlightModel.h"
+#include "AutonomousAircraft.generated.h"
+
+class UBoxComponent;
+class USceneComponent;
+class UStaticMeshComponent;
+class UArrowComponent;
+class AEnemyAircraftMissile;
+
+UENUM(BlueprintType)
+enum class EAirPatrolPhase : uint8
+{
+    Entering,
+    Patrolling,
+    Returning,
+    Finished
+};
+
+UENUM(BlueprintType)
+enum class EAircraftSortieProfile : uint8
+{
+    Custom,
+    Typhoon,
+    F18,
+    Drone
+};
+
+/** Fixed-wing AI with an explicit aerodynamic solver; no NavMesh or AIController required. */
+UCLASS(Blueprintable)
+class APEX_BARAGGE_API AAutonomousAircraft : public APawn
+{
+    GENERATED_BODY()
+public:
+    AAutonomousAircraft();
+    virtual void Tick(float DeltaSeconds) override;
+    virtual FVector GetVelocity() const override;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    TObjectPtr<UBoxComponent> FlightBody;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    TObjectPtr<USceneComponent> VisualRoot;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    TObjectPtr<UStaticMeshComponent> AircraftStaticMesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    TObjectPtr<UArrowComponent> ForwardArrow;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    TObjectPtr<UArrowComponent> MissileLaunchPoint;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aircraft|Flight")
+    FAircraftFlightSettings FlightSettings;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Flight")
+    EAircraftSortieProfile SortieProfile = EAircraftSortieProfile::Custom;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aircraft|Route", meta = (ClampMin = "1000"))
+    double MinimumGroundClearanceCm = 20000.0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aircraft|Route", meta = (ClampMin = "1"))
+    double WaypointLookAheadSeconds = 4.0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aircraft|Route", meta = (ClampMin = "10"))
+    double EntryTimeoutSeconds = 180.0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aircraft|Route", meta = (ClampMin = "10"))
+    double ReturnTimeoutSeconds = 240.0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aircraft|Debug")
+    bool bShowFlightRoute = false;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Aircraft|State")
+    EAirPatrolPhase FlightPhase = EAirPatrolPhase::Entering;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Aircraft|State")
+    TArray<FVector> PlannedRoute;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Aircraft|State")
+    double AirspeedKmh = 0.0;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Aircraft|State")
+    double AngleOfAttackDegrees = 0.0;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Aircraft|State")
+    double LoadFactor = 0.0;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Aircraft|State")
+    bool bStalled = false;
+
+    /** Called by the spawner before FinishSpawning. Area uses world cm. */
+    void ConfigureMission(const FTransform& AreaTransform, const FVector& AreaHalfExtent,
+        const FVector& ReturnPoint, double PatrolSeconds, int32 Seed);
+    UFUNCTION(BlueprintCallable, Category = "Aircraft|Mission")
+    void RequestReturn();
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat")
+    TSubclassOf<AEnemyAircraftMissile> AttackMissileClass;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat")
+    FName AttackTargetTag = TEXT("EnemyAirStrikeTarget");
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "1"))
+    double TargetSearchRangeMeters = 6000.0;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "1"))
+    double MinLaunchRangeMeters = 900.0;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "1"))
+    double MaxLaunchRangeMeters = 2500.0;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "0"))
+    double MinLaunchAltitudeMeters = 250.0;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "0"))
+    double MaxLaunchAltitudeMeters = 850.0;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "1", ClampMax = "89"))
+    double LaunchConeHalfAngleDegrees = 40.0;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "1"))
+    double AttackCooldownSeconds = 12.0;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "0"))
+    int32 MissilesPerSortie = 2;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category = "Aircraft|Combat")
+    int32 MissilesRemaining = 0;
+
+    UFUNCTION(BlueprintCallable, Category = "Aircraft|Combat")
+    AActor* FindAttackTarget() const;
+    UFUNCTION(BlueprintCallable, Category = "Aircraft|Combat")
+    bool ShouldExtendAttackRun(AActor* Target) const;
+    UFUNCTION(BlueprintCallable, Category = "Aircraft|Combat")
+    bool CanLaunchAttackMissile(AActor* Target) const;
+    UFUNCTION(BlueprintCallable, Category = "Aircraft|Combat")
+    bool TryLaunchAttackMissile(AActor* Target);
+    UFUNCTION(BlueprintCallable, Category = "Aircraft|Combat")
+    bool FlyAttackApproach(AActor* Target, double AttackAltitudeMeters = 450.0);
+    UFUNCTION(BlueprintCallable, Category = "Aircraft|Combat")
+    bool FlyAttackEgress();
+    UFUNCTION(BlueprintCallable, Category = "Aircraft|Combat")
+    void ResumePatrol();
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+    FAircraftFlightState Flight;
+    FAircraftFlightSettings PatrolFlightSettings;
+    FVector BoundaryWaypoint = FVector::ZeroVector;
+    double NextBoundaryCheck = 0.0;
+    bool bAvoidingBoundary = false;
+    FVector TacticalWaypoint = FVector::ZeroVector;
+    double TacticalCommandExpires = 0.0;
+    double NextAttackTime = 0.0;
+    double ContinueAttackUntil = 0.0;
+    double ApproachHeightVariationMeters = 0.0;
+    FVector LastLaunchTarget = FVector::ZeroVector;
+    TOptional<FVector> EgressWaypoint;
+    double NextEgressPlanTime = 0.0;
+    FRandomStream ManeuverRandom;
+
+    void ApplySortieProfile();
+    bool PlanAttackEgress();
+    bool CanAcceptCombatOrders() const;
+    bool CanAttackTarget(const AActor* Target) const;
+    bool SetCombatWaypoint(FVector Waypoint);
+    double GetAttackMinRangeMeters() const;
+    FVector GetMissileLaunchPosition() const;
+    FTransform PatrolTransform;
+    FVector PatrolHalfExtent = FVector(250000.0, 250000.0, 20000.0);
+    FVector DespawnPosition = FVector::ZeroVector;
+    FRandomStream RouteRandom;
+    double PatrolDuration = 120.0;
+    double PhaseStartedAt = 0.0;
+    double NextTerrainCheck = 0.0;
+    double SafeAltitudeCm = -100000000.0;
+    double Accumulator = 0.0;
+    bool bMissionConfigured = false;
+    bool bFinishingEntryLeg = false;
+    bool bUsesTightPatrolLimits = false;
+
+    bool FindEntryPoint(FVector& OutPoint) const;
+    FVector ClampToPatrolZone(const FVector& Point, double ExtentFraction) const;
+    double PatrolClearance(const FVector& Point) const;
+    double PredictPatrolClearance(const FVector& Goal, double Horizon, double Gravity) const;
+    void UpdateBoundaryGuidance(const FVector& Goal, double Now, double Gravity);
+    const FAircraftFlightSettings& ActiveFlightSettings() const;
+    bool ChoosePatrolPoint(FVector& OutPoint);
+    bool PrepareAirLeg(const FVector& From, FVector& Goal) const;
+    double GroundHeightAt(const FVector& Location) const;
+    void UpdateMission(double Now);
+    void RefreshTerrainClearance();
+    void CompleteMission();
+};

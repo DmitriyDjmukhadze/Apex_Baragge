@@ -92,32 +92,69 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
 
     const double HeadingError = FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(CurrentYaw, DesiredYaw));
 
+    const double HorizontalSpeed = X.VelocityMps.Size2D();
+    const double MinimumTurnSpeed = AirModel::Positive(S.MinimumControlSpeedMps, 65.0, 5.0);
+    const bool bAssistCourse = S.CourseTurnRateDegrees > 0.0 && HorizontalSpeed >= MinimumTurnSpeed;
+    const FVector CourseRight = FVector::CrossProduct(FVector::UpVector, X.VelocityMps.GetSafeNormal2D());
+    const double CourseError = bAssistCourse ? FMath::DegreesToRadians(
+        FMath::FindDeltaAngleDegrees(X.VelocityMps.Rotation().Yaw, DesiredYaw)) : HeadingError;
+    const double CourseRateLimit = FMath::DegreesToRadians(S.CourseTurnRateDegrees);
+    const double CourseRateRequest = FMath::Clamp(CourseError / (S.bUseApproachSpeedBrake ? 1.35 : 2.0), -CourseRateLimit, CourseRateLimit);
+
     const double LookAhead = FMath::Max(500.0, Speed * AirModel::Positive(S.GuidanceLookAheadSeconds, 10.0, 2.0));
 
-    const double LateralAcceleration = 2.0 * Speed * Speed / LookAhead
+    const double LateralAcceleration = S.HorizontalGuidanceGain * 2.0 * Speed * Speed / LookAhead
         * FMath::Sin(FMath::Clamp(HeadingError, -PI / 2.0, PI / 2.0));
 
 
-    const double BankLimit = FMath::DegreesToRadians(FMath::Clamp(S.MaxBankDegrees, 5.0, 70.0));
+    double MaxBank = 70.0;
+    if (S.HorizontalGuidanceGain > 1.0)
+    {
+        const double ReserveAlpha = FMath::DegreesToRadians(FMath::Clamp(S.StallAngleDegrees - 4.0, 1.0, 30.0));
+        const double AvailableLift = Q * Area * LiftCoefficient(ReserveAlpha, S);
+        const double WeightFraction = Mass * G * 1.1 / FMath::Max(AvailableLift, 1.0);
+        MaxBank = FMath::Clamp(FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(WeightFraction, 0.0, 1.0))),
+            5.0, 78.0);
+    }
+    const double BankLimit = FMath::DegreesToRadians(FMath::Clamp(S.MaxBankDegrees, 5.0, MaxBank));
 
-    const double Bank = FMath::Clamp(FMath::Atan2(LateralAcceleration, G), -BankLimit, BankLimit);
+    const double TurnDemand = bAssistCourse ? HorizontalSpeed * CourseRateRequest : LateralAcceleration;
+    const double Bank = FMath::Clamp(FMath::Atan2(TurnDemand, G), -BankLimit, BankLimit);
 
     const double AltitudeErrorM = (FMath::Max(TargetCm.Z, MinimumAltitudeCm) - X.PositionCm.Z) * 0.01;
 
     const double ClimbLimit = AirModel::Positive(S.MaxClimbSpeedMps, 25.0, 1.0);
 
-    const double Climb = FMath::Clamp(AltitudeErrorM * 0.08, -ClimbLimit, ClimbLimit);
+    const double RequestedClimbMps = S.bUseEgressAltitudeControl
+        ? AltitudeErrorM * 0.45 - X.VelocityMps.Z * 0.5
+        : AltitudeErrorM * 0.08 - (S.CourseTurnRateDegrees > 0.0 ? X.VelocityMps.Z * 0.25 : 0.0);
+    double Climb = FMath::Clamp(RequestedClimbMps, -ClimbLimit, ClimbLimit);
+    double LiftAcceleration = G;
+    if (S.bTrackExitGlideSlope)
+    {
+        // Lead the descent so vertical error closes before the aircraft crosses the gate.
+        const double ArrivalTime = ToGoal.Size2D() * 0.01 / FMath::Max(HorizontalSpeed, 10.0);
+        const double ResponseTime = FMath::Clamp(ArrivalTime * 0.65, 1.5, 8.0);
+        Climb = FMath::Clamp(AltitudeErrorM / ResponseTime, -ClimbLimit, ClimbLimit);
 
-    const double Gamma = FMath::Asin(FMath::Clamp(Climb / FMath::Max(Speed, 10.0), -0.5, 0.5));
+        // Track vertical speed by changing lift relative to the current flight path.
+        // A terrain floor above the gate still takes precedence over its center.
+        const double VerticalAcceleration = (Climb - X.VelocityMps.Z) * 0.8;
+        LiftAcceleration += FMath::Clamp(VerticalAcceleration, -0.35 * G, 0.35 * G);
+    }
+    const double Gamma = S.bTrackExitGlideSlope
+        ? FMath::Atan2(X.VelocityMps.Z, FMath::Max(HorizontalSpeed, 10.0))
+        : FMath::Asin(FMath::Clamp(Climb / FMath::Max(Speed, 10.0), -0.5, 0.5));
 
-    const double RequiredCl = Mass * G / FMath::Max(Q * Area * FMath::Cos(Bank), 1.0);
+    const double RequiredCl = Mass * LiftAcceleration / FMath::Max(Q * Area * FMath::Cos(Bank), 1.0);
 
     const double TrimAlpha = FMath::Clamp((RequiredCl - S.LiftAtZeroAlpha)
         / AirModel::Positive(S.LiftSlopePerRadian, 4.5), -0.05,
         FMath::DegreesToRadians(FMath::Clamp(S.StallAngleDegrees - 3.0, 2.0, 30.0)));
 
 
-    double Pitch = FMath::Clamp(Gamma + TrimAlpha, FMath::DegreesToRadians(-15.0),
+    const double MinPitchDegrees = S.bTrackExitGlideSlope ? -25.0 : -15.0;
+    double Pitch = FMath::Clamp(Gamma + TrimAlpha, FMath::DegreesToRadians(MinPitchDegrees),
         FMath::DegreesToRadians(FMath::Clamp(S.MaxPitchDegrees, 5.0, 40.0)));
 
 
@@ -125,7 +162,9 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
         Pitch = FMath::Min(Pitch, FMath::DegreesToRadians(-8.0));
 
 
-    const FVector DesiredForward = FRotator(FMath::RadiansToDegrees(Pitch), CurrentYaw, 0.0).Vector();
+    const double NoseCorrection = bAssistCourse ? FMath::Clamp(
+        FMath::FindDeltaAngleDegrees(CurrentYaw, X.VelocityMps.Rotation().Yaw), -15.0, 15.0) : 0.0;
+    const FVector DesiredForward = FRotator(FMath::RadiansToDegrees(Pitch), CurrentYaw + NoseCorrection, 0.0).Vector();
 
     const FVector LevelRight = FVector::CrossProduct(FVector::UpVector, DesiredForward).GetSafeNormal();
 
@@ -147,14 +186,17 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
 
     const FVector AngleLocal = X.Orientation.UnrotateVector(ErrorAxis * ErrorAngle);
 
-    const double YawRate = G * FMath::Tan(Bank) / FMath::Max(Speed, 10.0);
+    const double BankFraction = bAssistCourse && FMath::Abs(Bank) > 0.01
+        ? FMath::Clamp(FVector::DotProduct(Up, CourseRight) / FMath::Sin(Bank), 0.0, 1.0) : 0.0;
+    const double YawRate = bAssistCourse ? CourseRateRequest * BankFraction
+        : G * FMath::Tan(Bank) / FMath::Max(Speed, 10.0);
 
     FVector DesiredOmega = AngleLocal * 1.8
         + X.Orientation.UnrotateVector(FVector::UpVector * YawRate);
 
     DesiredOmega = AirModel::Limit(DesiredOmega, FVector(
         FMath::DegreesToRadians(AirModel::Positive(S.MaxRollRateDegrees, 45.0, 1.0)),
-        FMath::DegreesToRadians(AirModel::Positive(S.MaxPitchRateDegrees, 20.0, 1.0)), 0.4));
+        FMath::DegreesToRadians(AirModel::Positive(S.MaxPitchRateDegrees, 20.0, 1.0)), bAssistCourse ? 0.55 : 0.4));
 
     const FVector Inertia(FMath::Max(S.InertiaKgM2.X, 1.0),
         FMath::Max(S.InertiaKgM2.Y, 1.0), FMath::Max(S.InertiaKgM2.Z, 1.0));
@@ -184,14 +226,33 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
         FMath::RadiansToDegrees(FMath::Max(FMath::Abs(HeadingError), FMath::Abs(Bank))));
     const bool bTurnSpeedLimited = S.TurnSpeedMps > 0.0 && S.TurnSpeedMps < Cruise;
     const double TargetSpeed = bTurnSpeedLimited ? FMath::Lerp(Cruise, S.TurnSpeedMps, TurnBlend) : Cruise;
-    const double SpeedBrake = bTurnSpeedLimited ? FMath::Clamp((Speed - TargetSpeed) * 0.25, 0.0, 5.0) : 0.0;
+    const double SpeedBrake = (bTurnSpeedLimited || S.bUseApproachSpeedBrake)
+        ? FMath::Clamp((Speed - TargetSpeed) * (S.bUseApproachSpeedBrake ? 0.65 : 0.25), 0.0, 5.0) : 0.0;
     X.Throttle = FMath::Clamp(Q * Area * Cd / FMath::Max(ThrustMax, 1.0)
         + (TargetSpeed - Speed) * 0.025, 0.0, 1.0);
 
     const FVector Force = Lift + Drag + SideForce + Forward * (ThrustMax * X.Throttle)
         + FVector(0.0, 0.0, -Mass * G) - AirDirection * (Mass * SpeedBrake);
 
-    X.VelocityMps += Force / Mass * Dt;
+    FVector Acceleration = Force / Mass;
+    if (bAssistCourse && BankFraction > 0.0)
+    {
+        // Supplement the turn only when the wings are already banking into it.
+        const double TurnSign = FMath::Sign(CourseRateRequest);
+        const double RemainingTurnAcceleration = FMath::Abs(TurnDemand) * BankFraction
+            - FVector::DotProduct(Acceleration, CourseRight) * TurnSign;
+        const double Assist = FMath::Clamp(RemainingTurnAcceleration, 0.0, CourseAssistMaxG * G);
+        Acceleration += CourseRight * (TurnSign * Assist);
+    }
+    if (S.bTrackExitGlideSlope && S.bAssistExitAltitude)
+    {
+        // Compensate for vertical lift lost during a bank or an attitude change.
+        const double DesiredVerticalAcceleration = LiftAcceleration - G;
+        constexpr double MaxAltitudeAssistG = 0.45;
+        Acceleration.Z += FMath::Clamp(DesiredVerticalAcceleration - Acceleration.Z,
+            -MaxAltitudeAssistG * G, MaxAltitudeAssistG * G);
+    }
+    X.VelocityMps += Acceleration * Dt;
     if (S.SpeedLimitMps > 0.0) X.VelocityMps = X.VelocityMps.GetClampedToMaxSize(S.SpeedLimitMps);
     X.PositionCm += X.VelocityMps * (Dt * 100.0);
     X.AngularVelocityBody += AngularAcceleration * Dt;
@@ -209,3 +270,4 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
     return !X.PositionCm.ContainsNaN() && !X.VelocityMps.ContainsNaN()
         && !X.Orientation.ContainsNaN() && !X.AngularVelocityBody.ContainsNaN();
 }
+

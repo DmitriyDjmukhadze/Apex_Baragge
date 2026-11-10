@@ -83,6 +83,10 @@ void AAircraftPatrolSpawner::SpawnAircraft()
     const FVector ReturnLocation = IsValid(DespawnMarker)
         ? DespawnMarker->GetActorLocation()
         : DespawnPoint->GetComponentLocation();
+    const ATriggerBox* ExitTrigger = IsValid(DespawnMarker) ? Cast<ATriggerBox>(DespawnMarker.Get()) : nullptr;
+    const UBoxComponent* ExitBox = IsValid(ExitTrigger)
+        ? Cast<UBoxComponent>(ExitTrigger->GetCollisionComponent())
+        : nullptr;
     const UBoxComponent* Zone = IsValid(PatrolZone)
         ? Cast<UBoxComponent>(PatrolZone->GetCollisionComponent())
         : nullptr;
@@ -105,9 +109,36 @@ void AAircraftPatrolSpawner::SpawnAircraft()
     ActiveAircraft = Plane;
     Plane->OnDestroyed.AddDynamic(this, &AAircraftPatrolSpawner::OnAircraftDestroyed);
     Plane->bShowFlightRoute = bShowFlightRoutes;
+    TArray<FVector> ExitApproachPoints;
+    if (IsValid(ExitBox))
+    {
+        for (const AActor* Marker : ExitApproachMarkers)
+        {
+            if (!IsValid(Marker) || Marker == DespawnMarker.Get()) continue;
+            const FVector Point = Marker->GetActorLocation();
+            if (Point.ContainsNaN() || FVector::DistSquared2D(Point, ExitBox->GetComponentLocation()) < FMath::Square(100.0))
+                continue;
+            if (ExitApproachPoints.IsEmpty() || !ExitApproachPoints.Last().Equals(Point))
+            {
+                const int32 RouteIndex = ExitApproachPoints.Add(Point);
+                if (bShowFlightRoutes)
+                    UE_LOG(LogTemp, Log, TEXT("Exit route %s / %s: marker[%d] %s at %s."),
+                        *GetActorNameOrLabel(), *Plane->GetName(), RouteIndex,
+                        *Marker->GetActorNameOrLabel(), *Point.ToCompactString());
+            }
+        }
+    }
+    if (bShowFlightRoutes)
+    {
+        const FString ExitName = IsValid(DespawnMarker) ? DespawnMarker->GetActorNameOrLabel() : TEXT("DespawnPoint");
+        const FVector ExitPosition = IsValid(ExitBox) ? ExitBox->GetComponentLocation() : ReturnLocation;
+        UE_LOG(LogTemp, Log, TEXT("Exit route %s / %s: exit %s at %s; %d approach marker(s); volume=%d."),
+            *GetActorNameOrLabel(), *Plane->GetName(), *ExitName, *ExitPosition.ToCompactString(),
+            ExitApproachPoints.Num(), IsValid(ExitBox) ? 1 : 0);
+    }
     // Preserve oriented/scaled patrol bounds, but keep aircraft physical root at scale 1.
     Plane->ConfigureMission(Zone->GetComponentTransform(), Zone->GetUnscaledBoxExtent(),
-        ReturnLocation, PatrolDurationSeconds, RandomSeed + TotalSpawned);
+        ReturnLocation, PatrolDurationSeconds, RandomSeed + TotalSpawned, ExitBox, ExitApproachPoints);
     ++TotalSpawned;
     UGameplayStatics::FinishSpawningActor(Plane, Transform);
     if (!IsValid(Plane) || Plane->IsActorBeingDestroyed())

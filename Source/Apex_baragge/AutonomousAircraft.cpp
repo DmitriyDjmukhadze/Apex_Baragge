@@ -10,6 +10,63 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 
+namespace
+{
+    constexpr double AttackHorizontalAngleDegrees = 30.0;
+    constexpr double AttackBoundaryLookAheadSeconds = 1.0;
+
+    bool SweptFlightBodyTouchesExit(const FVector& Start, const UBoxComponent& Body,
+        const FTransform& ExitTransform, const FBox& ExitBounds)
+    {
+        const FVector End = Body.GetComponentLocation();
+        const FVector ExitCenter = ExitTransform.TransformPosition(ExitBounds.GetCenter());
+        const FVector ExitExtent = ExitBounds.GetExtent() * ExitTransform.GetScale3D().GetAbs();
+        const FVector BodyExtent = Body.GetScaledBoxExtent();
+        const FQuat BodyRotation = Body.GetComponentQuat();
+        const FQuat ExitRotation = ExitTransform.GetRotation();
+        const FVector BodyAxes[] = { BodyRotation.GetAxisX(), BodyRotation.GetAxisY(), BodyRotation.GetAxisZ() };
+        const FVector ExitAxes[] = { ExitRotation.GetAxisX(), ExitRotation.GetAxisY(), ExitRotation.GetAxisZ() };
+        const FVector Offset = Start - ExitCenter;
+        const FVector Movement = End - Start;
+
+        // Intersect the times at which the two boxes overlap on every separating axis.
+        // Hold the body's new orientation fixed over this flight substep.
+        double Entry = 0.0;
+        double Leave = 1.0;
+        const auto OverlapsAlong = [&](const FVector& Axis)
+            {
+                if (Axis.IsNearlyZero()) return true;
+
+                double Radius = 0.0;
+                for (int32 Index = 0; Index < 3; ++Index)
+                {
+                    Radius += BodyExtent[Index] * FMath::Abs(FVector::DotProduct(BodyAxes[Index], Axis))
+                        + ExitExtent[Index] * FMath::Abs(FVector::DotProduct(ExitAxes[Index], Axis));
+                }
+
+                const double Separation = FVector::DotProduct(Offset, Axis);
+                const double Travel = FVector::DotProduct(Movement, Axis);
+                if (FMath::IsNearlyZero(Travel, 1.e-8))
+                    return FMath::Abs(Separation) <= Radius;
+
+                const double Near = (-Radius - Separation) / Travel;
+                const double Far = (Radius - Separation) / Travel;
+                Entry = FMath::Max(Entry, FMath::Min(Near, Far));
+                Leave = FMath::Min(Leave, FMath::Max(Near, Far));
+                return Entry <= Leave;
+            };
+
+        for (const FVector& Axis : BodyAxes)
+            if (!OverlapsAlong(Axis)) return false;
+        for (const FVector& Axis : ExitAxes)
+            if (!OverlapsAlong(Axis)) return false;
+        for (const FVector& BodyAxis : BodyAxes)
+            for (const FVector& ExitAxis : ExitAxes)
+                if (!OverlapsAlong(FVector::CrossProduct(BodyAxis, ExitAxis))) return false;
+        return true;
+    }
+}
+
 AAutonomousAircraft::AAutonomousAircraft()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -47,12 +104,22 @@ AAutonomousAircraft::AAutonomousAircraft()
 }
 
 void AAutonomousAircraft::ConfigureMission(const FTransform& Area, const FVector& Extent,
-    const FVector& ReturnPoint, double Seconds, int32 Seed)
+    const FVector& ReturnPoint, double Seconds, int32 Seed, const UBoxComponent* ExitBox,
+    const TArray<FVector>& ApproachPoints)
 {
     if (HasActorBegunPlay()) return;
     PatrolTransform = Area;
     PatrolHalfExtent = Extent.GetAbs().ComponentMax(FVector(1.0));
     DespawnPosition = ReturnPoint;
+    ExitLocalBounds = FBox(ForceInit);
+    if (IsValid(ExitBox))
+    {
+        ExitVolumeTransform = ExitBox->GetComponentTransform();
+        const FVector ExtentCm = ExitBox->GetUnscaledBoxExtent();
+        ExitLocalBounds = FBox(-ExtentCm, ExtentCm);
+        DespawnPosition = ExitVolumeTransform.GetLocation();
+        ExitApproachPoints = ApproachPoints;
+    }
     PatrolDuration = FMath::IsFinite(Seconds) ? FMath::Max(Seconds, 1.0) : 120.0;
     RouteRandom.Initialize(Seed);
     ManeuverRandom.Initialize(Seed ^ 0x51A17);
@@ -293,58 +360,126 @@ double AAutonomousAircraft::PatrolClearance(const FVector& Point) const
     return Clearance.GetMin();
 }
 
-const FAircraftFlightSettings& AAutonomousAircraft::ActiveFlightSettings() const
+FAircraftFlightSettings AAutonomousAircraft::GetFlightSettings(bool bEgress, bool bAligning) const
 {
-    return FlightPhase == EAirPatrolPhase::Returning ? FlightSettings : PatrolFlightSettings;
+    const bool bReturning = FlightPhase == EAirPatrolPhase::Returning;
+    FAircraftFlightSettings Settings = bReturning ? FlightSettings : PatrolFlightSettings;
+    if (bReturning && ExitLocalBounds.IsValid)
+    {
+        Settings.CruiseSpeedMps = ReturnTargetSpeed;
+        Settings.TurnSpeedMps = 0.0;
+        Settings.bUseApproachSpeedBrake = true;
+        Settings.bTrackExitGlideSlope = true;
+        Settings.bAssistExitAltitude = SortieProfile == EAircraftSortieProfile::Typhoon
+            || SortieProfile == EAircraftSortieProfile::F18
+            || SortieProfile == EAircraftSortieProfile::Drone;
+        if (SortieProfile == EAircraftSortieProfile::Drone)
+            Settings.CourseTurnRateDegrees = 9.0;
+        Settings.MaxClimbSpeedMps = FMath::Max(Settings.MaxClimbSpeedMps, 18.0);
+    }
+    const bool bJet = SortieProfile == EAircraftSortieProfile::Typhoon || SortieProfile == EAircraftSortieProfile::F18;
+    if (bJet) Settings.CourseTurnRateDegrees = FMath::Clamp(JetCourseTurnRateDegrees, 0.0, 30.0);
+    if (bEgress && bJet && !bRepositioningForAttack)
+    {
+        Settings.MaxBankDegrees = EgressMaxBankDegrees;
+        Settings.MaxRollRateDegrees = EgressMaxRollRateDegrees;
+        Settings.MaxPitchDegrees = EgressMaxPitchDegrees;
+        Settings.MaxPitchRateDegrees = EgressMaxPitchRateDegrees;
+        Settings.GuidanceLookAheadSeconds = EgressLookAheadSeconds;
+        Settings.bUseEgressAltitudeControl = SortieProfile == EAircraftSortieProfile::F18;
+    }
+    if (bJet && (bAligning || (bEgress && bRepositioningForAttack)))
+    {
+        Settings.HorizontalGuidanceGain = FMath::Clamp(AttackAlignmentTurnGain, 1.0, 3.0);
+        Settings.MaxBankDegrees = FMath::Min(78.0,
+            Settings.MaxBankDegrees + (Settings.HorizontalGuidanceGain - 1.0) * 12.0);
+    }
+    return Settings;
 }
 
-double AAutonomousAircraft::PredictPatrolClearance(const FVector& Goal, double Horizon, double Gravity) const
+double AAutonomousAircraft::PredictPatrolClearance(const FVector& Goal, double Horizon, double Gravity,
+    const FAircraftFlightSettings& Settings, FAircraftFlightState* InOutPrediction) const
 {
-    FAircraftFlightState Prediction = Flight;
+    FAircraftFlightState Prediction = InOutPrediction ? *InOutPrediction : Flight;
     double MinClearance = TNumericLimits<double>::Max();
     constexpr double PredictionStep = 1.0 / 60.0;
     for (double Time = PredictionStep; Time <= Horizon; Time += PredictionStep)
     {
-        if (!FAircraftFlightModel::Step(Prediction, PatrolFlightSettings, Goal, SafeAltitudeCm, Gravity, PredictionStep))
+        if (!FAircraftFlightModel::Step(Prediction, Settings, Goal, SafeAltitudeCm, Gravity, PredictionStep))
             return -TNumericLimits<double>::Max();
         const double Clearance = PatrolClearance(Prediction.PositionCm);
         if (Clearance < 0.0) return (Time - Horizon) * 100000.0 + Clearance;
         MinClearance = FMath::Min(MinClearance, Clearance);
     }
+    if (InOutPrediction) *InOutPrediction = Prediction;
     return MinClearance;
 }
 
-void AAutonomousAircraft::UpdateBoundaryGuidance(const FVector& Goal, double Now, double Gravity)
+void AAutonomousAircraft::UpdateBoundaryGuidance(const FVector& Goal, double Now, double Gravity,
+    const FAircraftFlightSettings& Settings, bool bHasAttackLeg)
 {
     if (Now < NextBoundaryCheck) return;
     NextBoundaryCheck = Now + 0.5;
-    const double Bank = FMath::DegreesToRadians(FMath::Clamp(PatrolFlightSettings.MaxBankDegrees, 5.0, 70.0));
+    const double Bank = FMath::DegreesToRadians(FMath::Clamp(Settings.MaxBankDegrees, 5.0, 70.0));
     const double TurnTime = Flight.VelocityMps.Size() / FMath::Max(FMath::Abs(Gravity) * FMath::Tan(Bank), 0.1);
     const double Horizon = FMath::Clamp(TurnTime * 1.5 + 3.0, 8.0, 28.0);
     const double ClearanceBuffer = FMath::Min(PatrolClearance(Flight.PositionCm) * 0.8,
         Flight.VelocityMps.Size() * 100.0);
-    double BestClearance = PredictPatrolClearance(Goal, Horizon, Gravity);
+    double BestClearance = PredictPatrolClearance(Goal, Horizon, Gravity, Settings);
     if (BestClearance >= ClearanceBuffer)
     {
         bAvoidingBoundary = false;
+        bHasAttackRecoveryWaypoint = false;
         return;
     }
-    if (bAvoidingBoundary)
+
+    // The attack waypoint is temporary. Test a short continuation followed by a turn back inside.
+    FAircraftFlightState AttackEnd = Flight;
+    const bool bCanContinueAttack = bHasAttackLeg && PredictPatrolClearance(Goal, AttackBoundaryLookAheadSeconds,
+        Gravity, Settings, &AttackEnd) >= ClearanceBuffer;
+    const auto TryReserveRecovery = [&](FVector Candidate)
+        {
+            if (!bCanContinueAttack || !PrepareAirLeg(AttackEnd.PositionCm, Candidate)
+                || PatrolClearance(Candidate) < 0.0) return false;
+            FAircraftFlightState Recovery = AttackEnd;
+            if (PredictPatrolClearance(Candidate, Horizon, Gravity, Settings, &Recovery) < ClearanceBuffer)
+                return false;
+            BoundaryWaypoint = Candidate;
+            bHasAttackRecoveryWaypoint = true;
+            bAvoidingBoundary = false;
+            return true;
+        };
+    const auto GetRecoveryCandidate = [this](int32 Index)
+        {
+            const double Angle = Index * (PI / 4.0);
+            const FVector Offset = Index == 8 ? FVector::ZeroVector
+                : FVector(FMath::Cos(Angle) * PatrolHalfExtent.X, FMath::Sin(Angle) * PatrolHalfExtent.Y, 0.0) * 0.6;
+            return PatrolTransform.TransformPosition(Offset);
+        };
+
+    const bool bHasPreviousRecovery = bAvoidingBoundary || bHasAttackRecoveryWaypoint;
+    if (bHasPreviousRecovery && TryReserveRecovery(BoundaryWaypoint)) return;
+    for (int32 Index = 0; bCanContinueAttack && Index < 9; ++Index)
     {
-        const double Clearance = PredictPatrolClearance(BoundaryWaypoint, Horizon, Gravity);
-        if (Clearance >= ClearanceBuffer) return;
+        const FVector Candidate = GetRecoveryCandidate(Index);
+        if (FVector::DistSquared2D(AttackEnd.PositionCm, Candidate) >= FMath::Square(20000.0)
+            && TryReserveRecovery(Candidate)) return;
+    }
+
+    bHasAttackRecoveryWaypoint = false;
+    if (bHasPreviousRecovery)
+    {
+        const double Clearance = PredictPatrolClearance(BoundaryWaypoint, Horizon, Gravity, Settings);
         bAvoidingBoundary = Clearance > BestClearance;
+        if (Clearance >= ClearanceBuffer) return;
         if (bAvoidingBoundary) BestClearance = Clearance;
     }
     for (int32 Index = 0; Index < 9; ++Index)
     {
-        const double Angle = Index * (PI / 4.0);
-        const FVector Offset = Index == 8 ? FVector::ZeroVector
-            : FVector(FMath::Cos(Angle) * PatrolHalfExtent.X, FMath::Sin(Angle) * PatrolHalfExtent.Y, 0.0) * 0.6;
-        FVector Candidate = PatrolTransform.TransformPosition(Offset);
+        FVector Candidate = GetRecoveryCandidate(Index);
         if (FVector::DistSquared2D(Flight.PositionCm, Candidate) < FMath::Square(20000.0)
             || !PrepareAirLeg(Flight.PositionCm, Candidate) || PatrolClearance(Candidate) < 0.0) continue;
-        const double Clearance = PredictPatrolClearance(Candidate, Horizon, Gravity);
+        const double Clearance = PredictPatrolClearance(Candidate, Horizon, Gravity, Settings);
         if (Clearance > BestClearance)
         {
             BestClearance = Clearance;
@@ -393,7 +528,7 @@ bool AAutonomousAircraft::ChoosePatrolPoint(FVector& OutPoint)
         ? (PlannedRoute.Last() - PlannedRoute[PlannedRoute.Num() - 2]).GetSafeNormal2D()
         : Flight.Orientation.GetAxisX().GetSafeNormal2D();
     const FVector Extent = PatrolHalfExtent * PatrolTransform.GetScale3D().GetAbs();
-    const double MinLeg = FMath::Min(FMath::Max(50000.0, ActiveFlightSettings().CruiseSpeedMps * 100.0 * 10.0),
+    const double MinLeg = FMath::Min(FMath::Max(50000.0, PatrolFlightSettings.CruiseSpeedMps * 100.0 * 10.0),
         FMath::Min(Extent.X, Extent.Y) * 0.75);
     FVector2D AltitudeBand(-0.60, 0.60);
     if (bMissionConfigured)
@@ -436,11 +571,18 @@ void AAutonomousAircraft::RequestReturn()
     ResumePatrol();
     bFinishingEntryLeg = false;
     bAvoidingBoundary = false;
+    bHasAttackRecoveryWaypoint = false;
     FlightPhase = EAirPatrolPhase::Returning;
     PhaseStartedAt = GetWorld()->GetTimeSeconds();
     PlannedRoute.Reset();
+    if (ExitLocalBounds.IsValid)
+    {
+        NextTerrainCheck = 0.0;
+        PlanExitRoute();
+        return;
+    }
+
     FVector Goal = DespawnPosition;
-    // A return target may be lifted above terrain; it is a fly-through exit, not a landing.
     if (!PrepareAirLeg(Flight.PositionCm, Goal))
     {
         // Keep a flyable exit direction; timeout guarantees eventual cleanup if blocked.
@@ -478,7 +620,7 @@ void AAutonomousAircraft::UpdateMission(double Now)
             PlannedRoute.Reset();
         }
         if (Now < TacticalCommandExpires) return;
-        if (PlannedRoute.Num() > 0 && FVector::Dist(Flight.PositionCm, PlannedRoute[0]) <= Radius)
+        if (PlannedRoute.Num() > 0 && FVector::Dist2D(Flight.PositionCm, PlannedRoute[0]) <= Radius)
             PlannedRoute.RemoveAt(0);
         while (PlannedRoute.Num() < 3)
         {
@@ -496,21 +638,285 @@ void AAutonomousAircraft::UpdateMission(double Now)
     }
     if (FlightPhase == EAirPatrolPhase::Returning)
     {
-        const bool bReachedExit = PlannedRoute.Num() > 0 && FVector::Dist(Flight.PositionCm, PlannedRoute[0]) <= Radius
-            && (!bMissionConfigured || PatrolClearance(DespawnPosition) >= 0.0 || PatrolClearance(Flight.PositionCm) < 0.0);
-        if (bReachedExit
-            || Now - PhaseStartedAt > FMath::Max(ReturnTimeoutSeconds, 10.0)) CompleteMission();
+        constexpr double ExitAcceptanceRadiusCm = 7500.0;
+        const bool bReachedExit = !ExitLocalBounds.IsValid && PlannedRoute.Num() > 0
+            && FVector::DistSquared(Flight.PositionCm, PlannedRoute[0]) <= FMath::Square(ExitAcceptanceRadiusCm);
+        if (bReachedExit)
+        {
+            CompleteMission();
+        }
+        else if (Now - PhaseStartedAt > FMath::Max(ReturnTimeoutSeconds, 10.0))
+        {
+            if (ExitLocalBounds.IsValid)
+            {
+                const FVector LocalPosition = ExitVolumeTransform.InverseTransformPosition(Flight.PositionCm);
+                UE_LOG(LogTemp, Warning, TEXT("%s: return timed out before reaching the exit volume. Gate-local position=%s, bounds=%s, terrain floor Z=%.0f cm."),
+                    *GetName(), *LocalPosition.ToCompactString(), *ExitLocalBounds.ToString(), SafeAltitudeCm);
+            }
+            else
+            {
+                UE_LOG(LogTemp, Warning, TEXT("%s: return timed out before reaching the exit."), *GetName());
+            }
+            CompleteMission();
+        }
     }
+}
+
+namespace
+{
+    constexpr double ReturnBrakeMps2 = 4.0;
+
+    FVector ReturnRight(const FVector& Heading)
+    {
+        return FVector::CrossProduct(FVector::UpVector, Heading);
+    }
+
+    double ReturnArcDegrees(const FVector& From, const FVector& To, double Side)
+    {
+        const double Angle = FMath::RadiansToDegrees(FMath::Atan2(
+            FVector::CrossProduct(From, To).Z, FVector::DotProduct(From, To)));
+        return FMath::Abs(Angle) < 1.e-5 ? 0.0 : FMath::Fmod(360.0 + Side * Angle, 360.0);
+    }
+}
+
+void AAutonomousAircraft::PlanExitRoute()
+{
+    const FVector Start = Flight.PositionCm;
+    const FVector Exit = ExitVolumeTransform.TransformPosition(ExitLocalBounds.GetCenter());
+    FVector Heading = Flight.VelocityMps.GetSafeNormal2D();
+    if (Heading.IsNearlyZero()) Heading = Flight.Orientation.GetAxisX().GetSafeNormal2D();
+    if (Heading.IsNearlyZero()) Heading = FVector::ForwardVector;
+
+    const FVector Marker = ExitApproachPoints.IsEmpty() ? Start : ExitApproachPoints.Last();
+    FVector FinalHeading = (Exit - Marker).GetSafeNormal2D();
+    if (FinalHeading.IsNearlyZero()) FinalHeading = Heading;
+
+    const double Gravity = FMath::Max(FMath::Abs(GetWorld()->GetGravityZ()) * 0.01, 1.0);
+    const double Bank = FMath::DegreesToRadians(FMath::Clamp(FlightSettings.MaxBankDegrees - 5.0, 5.0, 55.0));
+    const double ReserveAlpha = FMath::DegreesToRadians(FMath::Clamp(FlightSettings.StallAngleDegrees - 5.0, 2.0, 30.0));
+    const double LiftCoefficient = FAircraftFlightModel::LiftCoefficient(ReserveAlpha, FlightSettings);
+    const double LiftFactor = 0.5 * FlightSettings.AirDensityKgM3 * FlightSettings.WingAreaM2
+        * LiftCoefficient * FMath::Cos(Bank);
+    const double LiftSpeed = FMath::Sqrt(FMath::Max(FlightSettings.MassKg, 1.0) * Gravity / FMath::Max(LiftFactor, 1.0));
+    const double TurnSpeed = FMath::Max3(25.0, FlightSettings.MinimumControlSpeedMps * 1.2, LiftSpeed * 1.2);
+    const double StraightSpeed = FMath::Clamp(PatrolFlightSettings.CruiseSpeedMps, TurnSpeed, TurnSpeed * 1.45);
+    const double Radius = FMath::Square(TurnSpeed) / (Gravity * FMath::Tan(Bank)) * 100.0;
+    const double CurrentSpeed = Flight.VelocityMps.Size2D();
+    const double BrakeLead = FMath::Max(0.0, FMath::Square(CurrentSpeed) - FMath::Square(TurnSpeed))
+        / (2.0 * ReturnBrakeMps2) * 100.0;
+    const double MarkerDistance = FVector::Dist2D(Marker, Exit);
+    const double MergeDistance = FMath::Max(MarkerDistance, FMath::Max(Radius * 0.55, TurnSpeed * 400.0));
+    FVector Merge = Exit - FinalHeading * MergeDistance;
+    // Use the marker's horizontal direction for F18 and Drone.
+    // Their return altitude converges on the gate rather than the marker.
+    Merge.Z = SortieProfile == EAircraftSortieProfile::Drone || SortieProfile == EAircraftSortieProfile::F18
+        ? Exit.Z
+        : Marker.Z;
+
+    TArray<FVector> BestRoute;
+    TArray<double> BestSpeeds;
+    double BestTime = TNumericLimits<double>::Max();
+
+    // Try the current course as well as a braking leg before committing to a tight turn.
+    const int32 EntryOptionCount = BrakeLead > 1.0 ? 2 : 1;
+    for (int32 Option = 0; Option < EntryOptionCount; ++Option)
+    {
+        const bool bBrakeFirst = Option == 1;
+        const double Lead = bBrakeFirst ? BrakeLead : 0.0;
+        const double EntrySpeed = bBrakeFirst ? TurnSpeed : FMath::Max(TurnSpeed, CurrentSpeed);
+        const double TurnRadius = Radius * FMath::Square(EntrySpeed / TurnSpeed);
+        const FVector TurnStart = Start + Heading * Lead;
+
+        const auto Consider = [&](double FirstSide, double MiddleSide, double LastSide,
+            const FVector& FirstCenter, const FVector& MiddleCenter, const FVector& LastCenter,
+            const FVector& FirstTangent, const FVector& LastTangent, double StraightLength)
+            {
+                const double FirstArc = ReturnArcDegrees(Heading, FirstTangent, FirstSide);
+                const double MiddleArc = MiddleSide == 0.0 ? 0.0 : ReturnArcDegrees(FirstTangent, LastTangent, MiddleSide);
+                const double LastArc = ReturnArcDegrees(LastTangent, FinalHeading, LastSide);
+                const double ArcLength = TurnRadius * FMath::DegreesToRadians(FirstArc + MiddleArc + LastArc);
+                const double Length = Lead + StraightLength + ArcLength;
+                const double Time = (Lead / FMath::Max((CurrentSpeed + TurnSpeed) * 0.5, TurnSpeed)
+                    + ArcLength / TurnSpeed + StraightLength / StraightSpeed) * 0.01;
+                if (Time >= BestTime) return;
+
+                TArray<FVector> Points{ Start };
+                TArray<double> Speeds;
+                double Distance = 0.0;
+                const auto Add = [&](FVector Point, double Increment, double Speed)
+                    {
+                        Distance += Increment;
+                        Point.Z = FMath::Lerp(Start.Z, Merge.Z, FMath::Clamp(Distance / FMath::Max(Length, 1.0), 0.0, 1.0));
+                        if (FVector::DistSquared2D(Points.Last(), Point) <= 1.0) return;
+                        Points.Add(Point);
+                        Speeds.Add(Speed);
+                    };
+                const auto AppendArc = [&](const FVector& Center, const FVector& From, double Angle, double Side)
+                    {
+                        const int32 Samples = FMath::CeilToInt(Angle / 8.0);
+                        const FVector Radial = -ReturnRight(From) * (TurnRadius * Side);
+                        for (int32 Index = 1; Index <= Samples; ++Index)
+                            Add(Center + Radial.RotateAngleAxis(Angle * Index / Samples * Side, FVector::UpVector),
+                                TurnRadius * FMath::DegreesToRadians(Angle / Samples), TurnSpeed);
+                    };
+
+                if (bBrakeFirst) Add(TurnStart, Lead, TurnSpeed);
+                AppendArc(FirstCenter, Heading, FirstArc, FirstSide);
+                if (MiddleSide != 0.0)
+                    AppendArc(MiddleCenter, FirstTangent, MiddleArc, MiddleSide);
+                else if (StraightLength > 1.0)
+                    Add(LastCenter - ReturnRight(LastTangent) * (TurnRadius * LastSide), StraightLength, StraightSpeed);
+                AppendArc(LastCenter, LastTangent, LastArc, LastSide);
+
+                if (FVector::DistSquared2D(Points.Last(), Merge) > 1.0)
+                {
+                    Points.Add(Merge);
+                    Speeds.Add(TurnSpeed);
+                }
+                else if (Points.Num() > 1)
+                {
+                    Points.Last() = Merge;
+                }
+                // Keep a settled speed on final so the aircraft tracks the exit height.
+                Points.Add(Exit);
+                Speeds.Add(TurnSpeed);
+                BestRoute = MoveTemp(Points);
+                BestSpeeds = MoveTemp(Speeds);
+                BestTime = Time;
+            };
+
+        for (const double FirstSide : {-1.0, 1.0})
+        {
+            const FVector FirstCenter = TurnStart + ReturnRight(Heading) * (TurnRadius * FirstSide);
+            for (const double LastSide : {-1.0, 1.0})
+            {
+                const FVector LastCenter = Merge + ReturnRight(FinalHeading) * (TurnRadius * LastSide);
+                const FVector Delta = LastCenter - FirstCenter;
+                const double Separation = Delta.Size2D();
+                const double Offset = (LastSide - FirstSide) * TurnRadius;
+                if (Separation + 1.e-6 < FMath::Abs(Offset)) continue;
+                const double Straight = FMath::Sqrt(FMath::Max(0.0, FMath::Square(Separation) - FMath::Square(Offset)));
+                const double Angle = FMath::RadiansToDegrees(FMath::Atan2(-Offset, Straight));
+                const FVector Tangent = Separation > 1.e-6
+                    ? Delta.GetSafeNormal2D().RotateAngleAxis(Angle, FVector::UpVector) : Heading;
+                Consider(FirstSide, 0.0, LastSide, FirstCenter, FVector::ZeroVector, LastCenter, Tangent, Tangent, Straight);
+
+                if (FirstSide != LastSide || Separation <= 1.0 || Separation >= 4.0 * TurnRadius) continue;
+                const double CenterOffset = FMath::Sqrt(FMath::Square(2.0 * TurnRadius) - FMath::Square(Separation * 0.5));
+                for (const double Side : {-1.0, 1.0})
+                {
+                    const FVector Middle = (FirstCenter + LastCenter) * 0.5
+                        + ReturnRight(Delta.GetSafeNormal2D()) * (Side * CenterOffset);
+                    const FVector FirstTangent = ReturnRight((Middle - FirstCenter).GetSafeNormal2D()) * FirstSide;
+                    const FVector LastTangent = ReturnRight((Middle - LastCenter).GetSafeNormal2D()) * FirstSide;
+                    Consider(FirstSide, -FirstSide, LastSide, FirstCenter, Middle, LastCenter, FirstTangent, LastTangent, 0.0);
+                }
+            }
+        }
+    }
+
+    PlannedRoute = MoveTemp(BestRoute);
+    ReturnSegmentSpeeds = MoveTemp(BestSpeeds);
+    ReturnSegment = 0;
+    ReturnTargetSpeed = TurnSpeed;
+    ReturnReplanTime = GetWorld()->GetTimeSeconds() + 5.0;
+    ReturnProgressSegment = 0;
+    ReturnProgressAlong = 0.0;
+    if (bShowFlightRoute)
+        UE_LOG(LogTemp, Log, TEXT("%s: planned exit with %d points, turn speed %.0f km/h, straight speed %.0f km/h."),
+            *GetName(), PlannedRoute.Num(), TurnSpeed * 3.6, StraightSpeed * 3.6);
+}
+
+FVector AAutonomousAircraft::FollowExitRoute()
+{
+    const FVector Position = Flight.PositionCm;
+    const int32 LastSegment = PlannedRoute.Num() - 2;
+    double Along = 0.0;
+    double Length = 0.0;
+    for (;;)
+    {
+        const FVector& From = PlannedRoute[ReturnSegment];
+        const FVector& To = PlannedRoute[ReturnSegment + 1];
+        Length = FVector::Dist2D(From, To);
+        Along = FVector::DotProduct(Position - From, (To - From).GetSafeNormal2D());
+        if (ReturnSegment >= LastSegment || (Length > 1.0 && Along < Length)) break;
+        ++ReturnSegment;
+    }
+
+    const double LookAhead = FMath::Clamp(Flight.VelocityMps.Size2D() * 160.0, 6500.0, 30000.0);
+    const FVector& From = PlannedRoute[ReturnSegment];
+    const FVector& To = PlannedRoute[ReturnSegment + 1];
+    const FVector Closest = FMath::Lerp(From, To, FMath::Clamp(Along / FMath::Max(Length, 1.0), 0.0, 1.0));
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (Now >= ReturnReplanTime)
+    {
+        const bool bProgressing = ReturnSegment > ReturnProgressSegment || Along > ReturnProgressAlong + 500.0;
+        const bool bOvershotExit = ReturnSegment == LastSegment && Along > Length + LookAhead;
+        const bool bOffCourse = FVector::DistSquared2D(Position, Closest) > FMath::Square(LookAhead * 2.5);
+        if (!bProgressing || bOvershotExit || bOffCourse)
+        {
+            PlanExitRoute();
+            Along = 0.0;
+            Length = FVector::Dist2D(PlannedRoute[0], PlannedRoute[1]);
+        }
+        else
+        {
+            ReturnReplanTime = Now + 5.0;
+            ReturnProgressSegment = ReturnSegment;
+            ReturnProgressAlong = Along;
+        }
+    }
+
+    const double Progress = FMath::Clamp(Along, 0.0, Length);
+    ReturnTargetSpeed = ReturnSegmentSpeeds[ReturnSegment];
+    double DistanceToNextSegment = Length - Progress;
+    for (int32 Index = ReturnSegment + 1; Index < ReturnSegmentSpeeds.Num(); ++Index)
+    {
+        const double BrakingDistanceM = FMath::Max(0.0, DistanceToNextSegment * 0.01 - ReturnTargetSpeed);
+        const double EntrySpeed = FMath::Sqrt(FMath::Square(ReturnSegmentSpeeds[Index])
+            + 2.0 * ReturnBrakeMps2 * BrakingDistanceM);
+        ReturnTargetSpeed = FMath::Min(ReturnTargetSpeed, EntrySpeed);
+        DistanceToNextSegment += FVector::Dist2D(PlannedRoute[Index], PlannedRoute[Index + 1]);
+    }
+
+    double Distance = (ReturnSegment == PlannedRoute.Num() - 2 ? FMath::Max(0.0, Along) : Progress) + LookAhead;
+    for (int32 Index = ReturnSegment; Index + 1 < PlannedRoute.Num(); ++Index)
+    {
+        const FVector& A = PlannedRoute[Index];
+        const FVector& B = PlannedRoute[Index + 1];
+        const double SegmentLength = FVector::Dist2D(A, B);
+        if (Distance <= SegmentLength && SegmentLength > 1.0)
+            return FMath::Lerp(A, B, Distance / SegmentLength);
+        Distance -= SegmentLength;
+    }
+    const FVector& Exit = PlannedRoute.Last();
+    return Exit + (Exit - PlannedRoute[PlannedRoute.Num() - 2]).GetSafeNormal2D() * Distance;
 }
 
 void AAutonomousAircraft::RefreshTerrainClearance()
 {
     SafeAltitudeCm = -100000000.0;
+    const double PatrolClearanceCm = FMath::Max(MinimumGroundClearanceCm, 1000.0);
+    const bool bReturningToGate = FlightPhase == EAirPatrolPhase::Returning && ExitLocalBounds.IsValid;
+    const double ExitClearanceCm = bReturningToGate ? FlightBody->GetScaledBoxExtent().Size() + 500.0 : 0.0;
+    if (bReturningToGate && SortieProfile == EAircraftSortieProfile::F18)
+    {
+        // Beyond the landscape, the terrain probes may miss entirely.
+        SafeAltitudeCm = ExitVolumeTransform.TransformPosition(ExitLocalBounds.GetCenter()).Z;
+    }
     for (int32 I = 0; I <= 2; ++I)
     {
         const FVector Probe = Flight.PositionCm + Flight.VelocityMps * (100.0 * I * 3.0);
-        SafeAltitudeCm = FMath::Max(SafeAltitudeCm, GroundHeightAt(Probe)
-            + FMath::Max(MinimumGroundClearanceCm, 1000.0));
+        const double GroundZ = GroundHeightAt(Probe);
+        if (GroundZ <= -100000000.0) continue;
+        double ClearanceCm = PatrolClearanceCm;
+        if (bReturningToGate)
+        {
+            const double DistanceToGateCm = FVector::Dist2D(Probe, DespawnPosition);
+            const double ApproachAlpha = FMath::Clamp((80000.0 - DistanceToGateCm) / 50000.0, 0.0, 1.0);
+            ClearanceCm = FMath::Lerp(PatrolClearanceCm, FMath::Min(PatrolClearanceCm, ExitClearanceCm), ApproachAlpha);
+        }
+        SafeAltitudeCm = FMath::Max(SafeAltitudeCm, GroundZ + ClearanceCm);
     }
 }
 
@@ -522,16 +928,22 @@ void AAutonomousAircraft::Tick(float DeltaSeconds)
     UpdateMission(Now);
     const bool bUseTacticalWaypoint = FlightPhase == EAirPatrolPhase::Patrolling
         && Now < TacticalCommandExpires;
+    if (!bUseTacticalWaypoint) bAttackRunActive = false;
     if (IsActorBeingDestroyed() || (!bUseTacticalWaypoint && PlannedRoute.IsEmpty())) return;
-    const FVector RouteGoal = bUseTacticalWaypoint ? TacticalWaypoint : PlannedRoute[0];
+    const FVector RouteGoal = bUseTacticalWaypoint ? TacticalWaypoint
+        : (FlightPhase == EAirPatrolPhase::Returning && ExitLocalBounds.IsValid ? FollowExitRoute() : PlannedRoute[0]);
     if (Now >= NextTerrainCheck)
     {
         NextTerrainCheck = Now + 0.25;
         RefreshTerrainClearance();
     }
     const double Gravity = GetWorld()->GetGravityZ() * 0.01;
+    AActor* AttackTarget = bUseTacticalWaypoint ? TacticalAttackTarget.Get() : nullptr;
+    const bool bAligning = SortieProfile != EAircraftSortieProfile::Custom && IsValid(AttackTarget)
+        && !IsAlignedForAttack(AttackTarget);
+    const FAircraftFlightSettings Settings = GetFlightSettings(bUseTacticalWaypoint && bTacticalEgress, bAligning);
     if (bMissionConfigured && FlightPhase == EAirPatrolPhase::Patrolling)
-        UpdateBoundaryGuidance(RouteGoal, Now, Gravity);
+        UpdateBoundaryGuidance(RouteGoal, Now, Gravity, Settings, IsValid(AttackTarget) && !bTacticalEgress);
     const FVector FlightGoal = bAvoidingBoundary ? BoundaryWaypoint : RouteGoal;
     constexpr double Step = 1.0 / 120.0;
     Accumulator = FMath::Min(Accumulator + FMath::Max(static_cast<double>(DeltaSeconds), 0.0), 0.25);
@@ -539,7 +951,7 @@ void AAutonomousAircraft::Tick(float DeltaSeconds)
     {
         Accumulator -= Step;
         const FAircraftFlightState PreviousFlight = Flight;
-        if (!FAircraftFlightModel::Step(Flight, ActiveFlightSettings(), FlightGoal, SafeAltitudeCm, Gravity, Step)) {
+        if (!FAircraftFlightModel::Step(Flight, Settings, FlightGoal, SafeAltitudeCm, Gravity, Step)) {
             UE_LOG(LogTemp, Warning, TEXT("%s: flight model rejected the current state at %s."),
                 *GetName(), *PreviousFlight.PositionCm.ToCompactString());
             CompleteMission(); return;
@@ -556,6 +968,14 @@ void AAutonomousAircraft::Tick(float DeltaSeconds)
         FHitResult Hit;
         SetActorLocationAndRotation(Flight.PositionCm, Flight.Orientation, true, &Hit, ETeleportType::None);
         Flight.PositionCm = GetActorLocation();
+        if (FlightPhase == EAirPatrolPhase::Returning && ExitLocalBounds.IsValid
+            && SweptFlightBodyTouchesExit(PreviousFlight.PositionCm, *FlightBody, ExitVolumeTransform, ExitLocalBounds))
+        {
+            if (bShowFlightRoute)
+                UE_LOG(LogTemp, Log, TEXT("%s: reached exit volume (FlightBody contact)."), *GetName());
+            CompleteMission();
+            return;
+        }
         if (Hit.bBlockingHit)
         {
             UE_LOG(LogTemp, Warning, TEXT("%s: aircraft hit %s at %s (phase: %s)."),
@@ -569,21 +989,41 @@ void AAutonomousAircraft::Tick(float DeltaSeconds)
     AngleOfAttackDegrees = Flight.AlphaDegrees;
     LoadFactor = Flight.LoadFactor;
     bStalled = Flight.bStalled;
+    bAttackRunActive = IsValid(AttackTarget) && CanAcceptCombatOrders() && !bFinishingEntryLeg
+        && !bTacticalEgress && !bStalled && !ShouldExtendAttackRun(AttackTarget)
+        && CanAttackTarget(AttackTarget) && IsAlignedForAttack(AttackTarget);
     if (bShowFlightRoute)
     {
+        DrawAttackDebug(Now, Gravity, Settings, FlightGoal, bUseTacticalWaypoint);
         FVector Previous = GetActorLocation();
         const FColor Color = FlightPhase == EAirPatrolPhase::Returning ? FColor::Orange : FColor::Cyan;
         if (bUseTacticalWaypoint || bAvoidingBoundary)
         {
-            const FColor GoalColor = bAvoidingBoundary ? FColor::Yellow : FColor::Red;
+            FColor GoalColor = FColor::Blue;
+            if (bAvoidingBoundary) GoalColor = FColor::Yellow;
+            else if (bTacticalEgress && !bRepositioningForAttack) GoalColor = FColor::Magenta;
+            else if (bAttackRunActive) GoalColor = FColor::Red;
+            DrawDebugLine(GetWorld(), Previous, Previous + Flight.Orientation.GetAxisX() * 4000.0,
+                FColor::White, false, 0.0f, 0, 6.0f);
             DrawDebugLine(GetWorld(), Previous, FlightGoal, GoalColor, false, 0.0f, 0, 10.0f);
             DrawDebugSphere(GetWorld(), FlightGoal, 1000.0f, 8, GoalColor, false, 0.0f);
             return;
         }
-        for (const FVector& Point : PlannedRoute)
+        if (FlightPhase == EAirPatrolPhase::Returning)
         {
-            DrawDebugLine(GetWorld(), Previous, Point, Color, false, 0.0f, 0, 10.0f);
-            DrawDebugSphere(GetWorld(), Point, 1000.0f, 8, Color, false, 0.0f);
+            DrawDebugLine(GetWorld(), Previous, FlightGoal, FColor::White, false, 0.0f, 0, 4.0f);
+            DrawDebugSphere(GetWorld(), FlightGoal, 500.0f, 8, FColor::White, false, 0.0f);
+        }
+        int32 FirstPoint = 0;
+        if (FlightPhase == EAirPatrolPhase::Returning && ExitLocalBounds.IsValid)
+            FirstPoint = ReturnSegment + 1;
+        for (int32 Index = FirstPoint; Index < PlannedRoute.Num(); ++Index)
+        {
+            const FVector& Point = PlannedRoute[Index];
+            const bool bApproachMarker = FlightPhase == EAirPatrolPhase::Returning && Index + 1 < PlannedRoute.Num();
+            const FColor PointColor = bApproachMarker ? (Index == 0 ? FColor::Green : FColor::Cyan) : Color;
+            DrawDebugLine(GetWorld(), Previous, Point, PointColor, false, 0.0f, 0, 10.0f);
+            DrawDebugSphere(GetWorld(), Point, 1000.0f, 8, PointColor, false, 0.0f);
             Previous = Point;
         }
     }
@@ -591,6 +1031,7 @@ void AAutonomousAircraft::Tick(float DeltaSeconds)
 
 void AAutonomousAircraft::CompleteMission()
 {
+    ResumePatrol();
     FlightPhase = EAirPatrolPhase::Finished;
     PlannedRoute.Reset();
     Destroy();
@@ -605,12 +1046,37 @@ void AAutonomousAircraft::EndPlay(const EEndPlayReason::Type Reason)
 bool AAutonomousAircraft::CanAcceptCombatOrders() const
 {
     return HasAuthority() && GetWorld() && !IsActorBeingDestroyed()
-        && FlightPhase == EAirPatrolPhase::Patrolling && !bFinishingEntryLeg && AttackMissileClass && MissilesRemaining > 0;
+        && FlightPhase == EAirPatrolPhase::Patrolling && AttackMissileClass && MissilesRemaining > 0;
 }
 
 double AAutonomousAircraft::GetAttackMinRangeMeters() const
 {
+    if (SortieProfile == EAircraftSortieProfile::Typhoon) return FMath::Max(MinLaunchRangeMeters, 850.0);
     return bUsesTightPatrolLimits ? FMath::Min(MinLaunchRangeMeters, 350.0) : MinLaunchRangeMeters;
+}
+
+bool AAutonomousAircraft::IsInsideAttackMinRange(const AActor* Target) const
+{
+    const FVector ToTarget = Target->GetActorLocation() - GetMissileLaunchPosition();
+    const double Distance = SortieProfile == EAircraftSortieProfile::Typhoon ? ToTarget.Size2D() : ToTarget.Size();
+    return Distance < GetAttackMinRangeMeters() * 100.0;
+}
+
+double AAutonomousAircraft::GetJetReentryDistanceCm() const
+{
+    const double DesiredDistance = SortieProfile == EAircraftSortieProfile::Typhoon ? 140000.0 : 90000.0;
+    if (!bMissionConfigured) return DesiredDistance;
+
+    double FarthestDistance = 0.0;
+    for (const double X : { -0.8, 0.8 })
+    {
+        for (const double Y : { -0.8, 0.8 })
+        {
+            const FVector Corner = PatrolTransform.TransformPosition(FVector(PatrolHalfExtent.X * X, PatrolHalfExtent.Y * Y, 0.0));
+            FarthestDistance = FMath::Max(FarthestDistance, FVector::Dist2D(Corner, LastLaunchTarget));
+        }
+    }
+    return FMath::Min(DesiredDistance, FarthestDistance * 0.85);
 }
 
 bool AAutonomousAircraft::CanAttackTarget(const AActor* Target) const
@@ -624,6 +1090,12 @@ bool AAutonomousAircraft::CanAttackTarget(const AActor* Target) const
 
 AActor* AAutonomousAircraft::FindAttackTarget() const
 {
+    const bool bDebugSearch = bShowFlightRoute && HasAuthority() && GetWorld();
+    if (bDebugSearch)
+    {
+        DebugLastTargetSearchTime = GetWorld()->GetTimeSeconds();
+        DebugTargetSearch = AttackTargetTag.IsNone() ? TEXT("attack tag unset") : TEXT("combat unavailable");
+    }
     if (!CanAcceptCombatOrders() || AttackTargetTag.IsNone()) return nullptr;
     TArray<AActor*> Candidates;
     UGameplayStatics::GetAllActorsWithTag(this, AttackTargetTag, Candidates);
@@ -639,14 +1111,20 @@ AActor* AAutonomousAircraft::FindAttackTarget() const
             BestDistanceSquared = DistanceSquared;
         }
     }
+    if (bDebugSearch)
+    {
+        DebugTargetSearch = FString::Printf(TEXT("%s | tag %s | %d tagged | search %.0f m"),
+            *GetNameSafe(Nearest), *AttackTargetTag.ToString(), Candidates.Num(), TargetSearchRangeMeters);
+    }
     return Nearest;
 }
 
 bool AAutonomousAircraft::ShouldExtendAttackRun(AActor* Target) const
 {
-    return CanAcceptCombatOrders() && (GetWorld()->GetTimeSeconds() < NextAttackTime
-        || (CanAttackTarget(Target) && FVector::Dist(GetActorLocation(), Target->GetActorLocation())
-            < GetAttackMinRangeMeters() * 100.0));
+    const double Now = GetWorld()->GetTimeSeconds();
+    const bool bFinishingEgress = SortieProfile != EAircraftSortieProfile::Custom && EgressWaypoint.IsSet();
+    return CanAcceptCombatOrders() && (Now < NextAttackTime || Now < AttackRepositionUntil || bFinishingEgress
+        || bWaitingForJetSeparation || (!bFinishingEntryLeg && CanAttackTarget(Target) && IsInsideAttackMinRange(Target)));
 }
 
 FVector AAutonomousAircraft::GetMissileLaunchPosition() const
@@ -656,11 +1134,39 @@ FVector AAutonomousAircraft::GetMissileLaunchPosition() const
     return GetActorLocation() + GetActorForwardVector() * NoseOffset;
 }
 
+bool AAutonomousAircraft::IsAlignedForAttack(const AActor* Target) const
+{
+    const FVector ToTarget = (Target->GetActorLocation() - Flight.PositionCm).GetSafeNormal2D();
+    const double CourseAlignment = FVector::DotProduct(Flight.VelocityMps.GetSafeNormal2D(), ToTarget);
+    const double NoseAlignment = FVector::DotProduct(Flight.Orientation.GetAxisX().GetSafeNormal2D(), ToTarget);
+    const double MinAlignment = FMath::Cos(FMath::DegreesToRadians(AttackHorizontalAngleDegrees));
+    return CourseAlignment >= MinAlignment && NoseAlignment >= MinAlignment;
+}
+
 bool AAutonomousAircraft::CanLaunchAttackMissile(AActor* Target) const
 {
-    if (!CanAcceptCombatOrders() || !CanAttackTarget(Target) || ShouldExtendAttackRun(Target) || bStalled) return false;
-    const double GroundZ = GroundHeightAt(GetActorLocation());
-    if (GroundZ <= -100000000.0) return false;
+    if (!CanAcceptCombatOrders()) return ReportLaunchCheck(TEXT("Combat unavailable (phase, missile class or ammo)"), Target);
+    if (!CanAttackTarget(Target)) return ReportLaunchCheck(TEXT("No valid tagged target in search range"), Target);
+    if (bFinishingEntryLeg) return ReportLaunchCheck(TEXT("Finishing entry"), Target);
+    if (ShouldExtendAttackRun(Target)) return ReportLaunchCheck(TEXT("Too close, on cooldown or repositioning"), Target);
+    if (bStalled) return ReportLaunchCheck(TEXT("Aircraft stalled"), Target);
+    if (!bAttackRunActive || TacticalAttackTarget.Get() != Target || bTacticalEgress
+        || GetWorld()->GetTimeSeconds() >= TacticalCommandExpires
+        || !IsAlignedForAttack(Target))
+        return ReportLaunchCheck(TEXT("No active aligned attack run"), Target);
+    double GroundZ = GroundHeightAt(GetActorLocation());
+    if (SortieProfile != EAircraftSortieProfile::Custom && GroundZ <= -100000000.0)
+    {
+        // Try nearby terrain first. On a ground strike over a map gap, use the
+        // target's ground level when the aircraft has no terrain below it.
+        const FVector Offsets[] = { FVector(1000.0, 0.0, 0.0), FVector(-1000.0, 0.0, 0.0),
+            FVector(0.0, 1000.0, 0.0), FVector(0.0, -1000.0, 0.0) };
+        for (const FVector& Offset : Offsets)
+            GroundZ = FMath::Max(GroundZ, GroundHeightAt(GetActorLocation() + Offset));
+        if (GroundZ <= -100000000.0)
+            GroundZ = GroundHeightAt(Target->GetActorLocation());
+    }
+    if (GroundZ <= -100000000.0) return ReportLaunchCheck(TEXT("Ground trace missed below aircraft and no fallback ground found"), Target);
     const double AltitudeMeters = (GetActorLocation().Z - GroundZ) * 0.01;
     double MinAltitude = MinLaunchAltitudeMeters;
     if (bUsesTightPatrolLimits)
@@ -670,16 +1176,54 @@ bool AAutonomousAircraft::CanLaunchAttackMissile(AActor* Target) const
             ? FMath::Max(170.0, (CeilingZ - GroundZ) * 0.007) : 170.0;
         MinAltitude = FMath::Min(MinAltitude, TightMinAltitude);
     }
-    if (AltitudeMeters < MinAltitude || AltitudeMeters > MaxLaunchAltitudeMeters) return false;
+    if (AltitudeMeters < MinAltitude) return ReportLaunchCheck(TEXT("Below minimum launch altitude"), Target);
+    if (AltitudeMeters > MaxLaunchAltitudeMeters) return ReportLaunchCheck(TEXT("Above maximum launch altitude"), Target);
     const FVector LaunchPosition = GetMissileLaunchPosition();
     const FVector ToTarget = Target->GetActorLocation() - LaunchPosition;
     const double DistanceMeters = ToTarget.Size() * 0.01;
-    if (DistanceMeters < GetAttackMinRangeMeters() || DistanceMeters > MaxLaunchRangeMeters) return false;
-    const double ConeCosine = FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(LaunchConeHalfAngleDegrees, 1.0, 89.0)));
-    if (FVector::DotProduct(GetActorForwardVector(), ToTarget.GetSafeNormal()) < ConeCosine) return false;
+    if (IsInsideAttackMinRange(Target) || DistanceMeters > MaxLaunchRangeMeters)
+        return ReportLaunchCheck(TEXT("Outside missile range"), Target);
+
+    // The missile spawns aimed at the target. Check its ground-strike elevation
+    // separately from the aircraft's horizontal nose and course alignment.
+    if (SortieProfile == EAircraftSortieProfile::Custom)
+    {
+        const double ConeAngle = FMath::DegreesToRadians(FMath::Clamp(LaunchConeHalfAngleDegrees, 1.0, 89.0));
+        if (FVector::DotProduct(GetActorForwardVector(), ToTarget.GetSafeNormal()) < FMath::Cos(ConeAngle))
+            return ReportLaunchCheck(TEXT("Outside missile launch cone"), Target);
+    }
+    else
+    {
+        const double Elevation = FMath::RadiansToDegrees(FMath::Atan2(FMath::Abs(ToTarget.Z), ToTarget.Size2D()));
+        if (Elevation > FMath::Clamp(MaxLaunchElevationDegrees, 1.0, 89.0))
+            return ReportLaunchCheck(TEXT("Target elevation too steep"), Target);
+    }
     FCollisionQueryParams Query(SCENE_QUERY_STAT(AircraftLaunchSight), false, this);
     Query.AddIgnoredActor(Target);
-    return !GetWorld()->LineTraceTestByChannel(LaunchPosition, Target->GetActorLocation(), ECC_Visibility, Query);
+    if (GetWorld()->LineTraceTestByChannel(LaunchPosition, Target->GetActorLocation(), ECC_Visibility, Query))
+        return ReportLaunchCheck(TEXT("Line of sight blocked"), Target);
+    return ReportLaunchCheck(nullptr, Target);
+}
+
+bool AAutonomousAircraft::ReportLaunchCheck(const TCHAR* Blocker, const AActor* Target) const
+{
+    if (bShowFlightRoute && HasAuthority() && GetWorld())
+    {
+        const FName Status(Blocker ? Blocker : TEXT("Ready to fire"));
+        const double Now = GetWorld()->GetTimeSeconds();
+        LastLaunchCheckStatus = Status;
+        DebugLastLaunchCheckTime = Now;
+        if (Status != LastLoggedLaunchCheckStatus && Now >= NextLaunchCheckLogTime)
+        {
+            LastLoggedLaunchCheckStatus = Status;
+            NextLaunchCheckLogTime = Now + 0.75;
+            const double RangeMeters = IsValid(Target)
+                ? FVector::Dist(GetMissileLaunchPosition(), Target->GetActorLocation()) * 0.01 : 0.0;
+            UE_LOG(LogTemp, Log, TEXT("AirAttack %s: %s | Target=%s | Range=%.0f m | Run=%d | Ammo=%d"),
+                *GetName(), *Status.ToString(), *GetNameSafe(Target), RangeMeters, bAttackRunActive, MissilesRemaining);
+        }
+    }
+    return Blocker == nullptr;
 }
 
 bool AAutonomousAircraft::TryLaunchAttackMissile(AActor* Target)
@@ -689,69 +1233,373 @@ bool AAutonomousAircraft::TryLaunchAttackMissile(AActor* Target)
     const FTransform SpawnTransform((Target->GetActorLocation() - LaunchPosition).Rotation(), LaunchPosition);
     auto* Missile = GetWorld()->SpawnActorDeferred<AEnemyAircraftMissile>(AttackMissileClass,
         SpawnTransform, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-    if (!IsValid(Missile)) return false;
+    if (!IsValid(Missile)) return ReportLaunchCheck(TEXT("Missile spawn failed"), Target);
     FlightBody->IgnoreActorWhenMoving(Missile, true);
     Missile->ConfigureLaunch(Target);
     --MissilesRemaining;
     const double Now = GetWorld()->GetTimeSeconds();
     NextAttackTime = Now + FMath::Max(AttackCooldownSeconds, 1.0);
+    ResumePatrol();
+    NextBoundaryCheck = 0.0;
+    AttackRepositionUntil = 0.0;
+    bRepositioningForAttack = false;
+    bEgressLegFinished = false;
     if (SortieProfile != EAircraftSortieProfile::Custom && MissilesRemaining > 0)
     {
-        ContinueAttackUntil = NextAttackTime + 40.0;
+        ContinueAttackUntil = NextAttackTime + 75.0;
         const double RemainingMissionTime = ContinueAttackUntil - Now + FMath::Max(ReturnTimeoutSeconds, 10.0) + 5.0;
         SetLifeSpan(static_cast<float>(FMath::Max(static_cast<double>(GetLifeSpan()), RemainingMissionTime)));
     }
     LastLaunchTarget = Target->GetActorLocation();
+    bWaitingForJetSeparation = MissilesRemaining > 0
+        && (SortieProfile == EAircraftSortieProfile::Typhoon || SortieProfile == EAircraftSortieProfile::F18);
     EgressWaypoint.Reset();
+    StalledEgressWaypoint.Reset();
     NextEgressPlanTime = 0.0;
     ApproachHeightVariationMeters = ManeuverRandom.FRandRange(-25.0, 25.0);
     UGameplayStatics::FinishSpawningActor(Missile, SpawnTransform);
+    if (bShowFlightRoute)
+        UE_LOG(LogTemp, Log, TEXT("AirAttack %s: launched missile at %s | Ammo=%d"), *GetName(), *GetNameSafe(Target), MissilesRemaining);
     if (MissilesRemaining == 0) RequestReturn();
     return true;
 }
 
-bool AAutonomousAircraft::SetCombatWaypoint(FVector Waypoint)
+bool AAutonomousAircraft::SetCombatWaypoint(FVector Waypoint, bool bEgress, bool bAligning, AActor* AttackTarget,
+    const TCHAR** OutRejection)
 {
-    if (Waypoint.ContainsNaN()) return false;
+    const auto Reject = [OutRejection](const TCHAR* Reason)
+        {
+            if (OutRejection) *OutRejection = Reason;
+            return false;
+        };
+    if (Waypoint.ContainsNaN()) return Reject(TEXT("invalid waypoint coordinates"));
     if (bMissionConfigured) Waypoint = ClampToPatrolZone(Waypoint, 0.85);
-    if (!PrepareAirLeg(GetActorLocation(), Waypoint) || (bMissionConfigured && PatrolClearance(Waypoint) < 0.0)) return false;
-    if (bUsesTightPatrolLimits && PredictPatrolClearance(Waypoint, 4.0, GetWorld()->GetGravityZ() * 0.01) < 0.0)
-        return false;
+    if (!PrepareAirLeg(GetActorLocation(), Waypoint)) return Reject(TEXT("terrain check rejected air leg"));
+    if (bMissionConfigured && PatrolClearance(Waypoint) < 0.0) return Reject(TEXT("waypoint outside patrol zone"));
+    const double Horizon = AttackTarget ? AttackBoundaryLookAheadSeconds : 4.0;
+    if (bUsesTightPatrolLimits && PredictPatrolClearance(Waypoint, Horizon, GetWorld()->GetGravityZ() * 0.01,
+        GetFlightSettings(bEgress, bAligning)) < 0.0)
+        return Reject(TEXT("predicted path failed patrol clearance"));
     TacticalWaypoint = Waypoint;
+    if (bEgress || TacticalAttackTarget.Get() != AttackTarget
+        || GetWorld()->GetTimeSeconds() >= TacticalCommandExpires) bAttackRunActive = false;
+    TacticalAttackTarget = AttackTarget;
+    bTacticalEgress = bEgress;
     TacticalCommandExpires = GetWorld()->GetTimeSeconds() + 1.25;
     return true;
 }
 
+bool AAutonomousAircraft::RecordAttackApproach(bool bAccepted, const TCHAR* Status)
+{
+    if (bShowFlightRoute)
+    {
+        const FName NewStatus(Status);
+        if (NewStatus != DebugApproachStatus)
+        {
+            UE_LOG(LogTemp, Log, TEXT("AirApproach %s: %s | Target=%s | Accepted=%d"),
+                *GetName(), Status, *GetNameSafe(DebugApproachTarget.Get()), bAccepted);
+            DebugApproachStatus = NewStatus;
+        }
+    }
+    return bAccepted;
+}
+
+void AAutonomousAircraft::DrawAttackDebug(double Now, double Gravity, const FAircraftFlightSettings& Settings,
+    const FVector& FlightGoal, bool bUseTacticalWaypoint)
+{
+    if (Now < NextAttackDebugTime) return;
+    constexpr float Lifetime = 0.25f;
+    NextAttackDebugTime = Now + Lifetime;
+
+    UWorld* World = GetWorld();
+    const FVector Origin = Flight.PositionCm;
+    const FVector Launch = GetMissileLaunchPosition();
+    const FVector Nose = Flight.Orientation.GetAxisX().GetSafeNormal2D();
+    const FVector Course = Flight.VelocityMps.GetSafeNormal2D();
+    const double Radius = FMath::Max(MaxLaunchRangeMeters, 0.0) * 100.0;
+    const auto DrawHorizontalSector = [&](const FVector& Direction, const FColor& Color)
+        {
+            if (Direction.IsNearlyZero()) return;
+            const FVector Left = Origin + Direction.RotateAngleAxis(-AttackHorizontalAngleDegrees, FVector::UpVector) * Radius;
+            DrawDebugLine(World, Origin, Left, Color, false, Lifetime, 0, 8.0f);
+            FVector Previous = Left;
+            constexpr int32 Segments = 12;
+            for (int32 Index = 1; Index <= Segments; ++Index)
+            {
+                const double Angle = FMath::Lerp(-AttackHorizontalAngleDegrees, AttackHorizontalAngleDegrees,
+                    static_cast<double>(Index) / Segments);
+                const FVector Point = Origin + Direction.RotateAngleAxis(Angle, FVector::UpVector) * Radius;
+                DrawDebugLine(World, Previous, Point, Color, false, Lifetime, 0, 8.0f);
+                Previous = Point;
+            }
+            DrawDebugLine(World, Origin, Previous, Color, false, Lifetime, 0, 8.0f);
+        };
+    DrawHorizontalSector(Nose, FColor::White);
+    DrawHorizontalSector(Course, FColor::Cyan);
+
+    const bool bRecentApproach = !DebugApproachStatus.IsNone() && Now - DebugLastApproachTime < 2.0;
+    const bool bAttackLeg = bUseTacticalWaypoint && !bTacticalEgress && TacticalAttackTarget.IsValid();
+    const AActor* Target = bAttackLeg ? TacticalAttackTarget.Get() : (bRecentApproach ? DebugApproachTarget.Get() : nullptr);
+    if (Target)
+    {
+        DrawDebugLine(World, Launch, Target->GetActorLocation(), FColor::Silver, false, Lifetime, 0, 8.0f);
+    }
+
+    if (SortieProfile == EAircraftSortieProfile::Custom)
+    {
+        const double Angle = FMath::DegreesToRadians(FMath::Clamp(LaunchConeHalfAngleDegrees, 1.0, 89.0));
+        DrawDebugCone(World, Launch, GetActorForwardVector(), Radius, Angle, Angle, 16, FColor::Orange,
+            false, Lifetime, 0, 8.0f);
+    }
+    else
+    {
+        FVector Aim = Target ? (Target->GetActorLocation() - Launch).GetSafeNormal2D() : Nose;
+        if (Aim.IsNearlyZero()) Aim = FVector::ForwardVector;
+        const double Elevation = FMath::DegreesToRadians(FMath::Clamp(MaxLaunchElevationDegrees, 1.0, 89.0));
+        const FVector Flat = Aim * FMath::Cos(Elevation);
+        const FVector Vertical = FVector::UpVector * FMath::Sin(Elevation);
+        DrawDebugLine(World, Launch, Launch + (Flat + Vertical) * Radius, FColor::Orange, false, Lifetime, 0, 8.0f);
+        DrawDebugLine(World, Launch, Launch + (Flat - Vertical) * Radius, FColor::Orange, false, Lifetime, 0, 8.0f);
+    }
+
+    if (bAttackLeg)
+    {
+        DrawDebugSphere(World, TacticalWaypoint, 500.0f, 8, FColor::Green, false, Lifetime, 0, 12.0f);
+        FAircraftFlightState Prediction = Flight;
+        FVector Previous = Origin;
+        constexpr double PredictionStep = 1.0 / 60.0;
+        constexpr int32 Steps = 180;
+        const FColor PathColor = bAvoidingBoundary ? FColor::Yellow : FColor::Green;
+        for (int32 Step = 1; Step <= Steps; ++Step)
+        {
+            if (!FAircraftFlightModel::Step(Prediction, Settings, FlightGoal, SafeAltitudeCm, Gravity, PredictionStep)) break;
+            if (bMissionConfigured && PatrolClearance(Prediction.PositionCm) < 0.0) break;
+            if (Step % 6 == 0)
+            {
+                DrawDebugLine(World, Previous, Prediction.PositionCm, PathColor, false, Lifetime, 0, 20.0f);
+                Previous = Prediction.PositionCm;
+            }
+        }
+    }
+
+    const FString Approach = bRecentApproach ? DebugApproachStatus.ToString() : FString(TEXT("no recent Approach command"));
+    const FString LaunchStatus = !LastLaunchCheckStatus.IsNone() && Now - DebugLastLaunchCheckTime < 2.0
+        ? LastLaunchCheckStatus.ToString() : FString(TEXT("no recent launch check"));
+    const FString Search = !DebugTargetSearch.IsEmpty() && Now - DebugLastTargetSearchTime < 2.0
+        ? DebugTargetSearch : FString(TEXT("no recent native search"));
+    FString TargetStatus = GetNameSafe(Target);
+    if (Target)
+    {
+        const FVector FlatToTarget = (Target->GetActorLocation() - Origin).GetSafeNormal2D();
+        const auto AngleToTarget = [&FlatToTarget](const FVector& Direction)
+            {
+                return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(
+                    FVector::DotProduct(Direction, FlatToTarget), -1.0, 1.0)));
+            };
+        TargetStatus += FString::Printf(TEXT(" | %.0f m | nose %.0f deg | course %.0f deg"),
+            FVector::Dist(Launch, Target->GetActorLocation()) * 0.01, AngleToTarget(Nose), AngleToTarget(Course));
+    }
+    DrawDebugString(World, Origin + FVector(0.0, 0.0, 1000.0),
+        FString::Printf(TEXT("%s | %s | Ammo %d | Missile %s\nNative search: %s\nTarget: %s\nApproach: %s\nLaunch: %s"),
+            *GetName(), *UEnum::GetValueAsString(FlightPhase), MissilesRemaining, *GetNameSafe(AttackMissileClass.Get()),
+            *Search, *TargetStatus, *Approach, *LaunchStatus),
+        nullptr, FColor::White, Lifetime);
+}
+
 bool AAutonomousAircraft::FlyAttackApproach(AActor* Target, double AttackAltitudeMeters)
 {
-    if (!CanAcceptCombatOrders() || !CanAttackTarget(Target) || ShouldExtendAttackRun(Target)) return false;
+    if (bShowFlightRoute && HasAuthority() && GetWorld())
+    {
+        DebugApproachTarget = Target;
+        DebugLastApproachTime = GetWorld()->GetTimeSeconds();
+    }
+    if (!CanAcceptCombatOrders())
+        return RecordAttackApproach(false, TEXT("combat unavailable (phase, missile class or ammo)"));
+    if (!CanAttackTarget(Target))
+        return RecordAttackApproach(false, TEXT("no valid tagged target in search range"));
+    if (ShouldExtendAttackRun(Target))
+        return RecordAttackApproach(false, TEXT("too close, cooldown or repositioning"));
     EgressWaypoint.Reset();
     const FVector TargetPosition = Target->GetActorLocation();
     const FVector ApproachDirection = (TargetPosition - GetActorLocation()).GetSafeNormal2D();
-    if (ApproachDirection.IsNearlyZero()) return false;
-    FVector Waypoint = TargetPosition + ApproachDirection * (bUsesTightPatrolLimits ? 30000.0 : 100000.0);
+    if (ApproachDirection.IsNearlyZero()) return RecordAttackApproach(false, TEXT("no horizontal direction to target"));
+    const bool bNamedProfile = SortieProfile != EAircraftSortieProfile::Custom;
+    const bool bLiningUp = bNamedProfile && !IsAlignedForAttack(Target);
     const double TargetGroundZ = GroundHeightAt(TargetPosition);
     switch (SortieProfile)
     {
     case EAircraftSortieProfile::Typhoon: AttackAltitudeMeters = 620.0; break;
-    case EAircraftSortieProfile::F18: AttackAltitudeMeters = 135.0; break;
+    case EAircraftSortieProfile::F18: AttackAltitudeMeters = 160.0; break;
     case EAircraftSortieProfile::Drone: AttackAltitudeMeters = 240.0; break;
     case EAircraftSortieProfile::Custom: break;
     }
     if (SortieProfile != EAircraftSortieProfile::Custom) AttackAltitudeMeters += ApproachHeightVariationMeters;
-    Waypoint.Z = FMath::Max(TargetGroundZ, TargetPosition.Z) + FMath::Max(AttackAltitudeMeters, 1.0) * 100.0;
-    return SetCombatWaypoint(Waypoint);
+    const double AttackHeight = FMath::Max(TargetGroundZ, TargetPosition.Z) + FMath::Max(AttackAltitudeMeters, 1.0) * 100.0;
+    const double FlyThroughDistance = bUsesTightPatrolLimits ? 30000.0 : 100000.0;
+    if (!bNamedProfile)
+    {
+        FVector Waypoint = TargetPosition + ApproachDirection * FlyThroughDistance;
+        Waypoint.Z = AttackHeight;
+        const TCHAR* Rejection = nullptr;
+        if (!SetCombatWaypoint(Waypoint, false, false, Target, &Rejection))
+            return RecordAttackApproach(false, Rejection);
+        bFinishingEntryLeg = false;
+        return RecordAttackApproach(true, TEXT("waypoint accepted"));
+    }
+
+    const FVector Heading = Flight.VelocityMps.GetSafeNormal2D();
+    const double Speed = Flight.VelocityMps.Size2D();
+    const FAircraftFlightSettings Settings = GetFlightSettings(false, bLiningUp);
+    const double Bank = FMath::DegreesToRadians(FMath::Clamp(Settings.MaxBankDegrees, 5.0, 78.0));
+    const double Gravity = FMath::Max(FMath::Abs(GetWorld()->GetGravityZ()) * 0.01, 0.01);
+    const double MaxLateralAcceleration = Gravity * FMath::Tan(Bank);
+    const double TurnAcceleration = Settings.CourseTurnRateDegrees > 0.0
+        ? FMath::Max(MaxLateralAcceleration, FMath::Min(Speed * FMath::DegreesToRadians(Settings.CourseTurnRateDegrees) * 0.8,
+            MaxLateralAcceleration + Gravity * FAircraftFlightModel::CourseAssistMaxG))
+        : MaxLateralAcceleration;
+    const double BankLimitedRadius = FMath::Square(Speed) / TurnAcceleration;
+    const double GuidanceRadius = 0.5 * FMath::Max(500.0,
+        Speed * FMath::Max(Settings.GuidanceLookAheadSeconds, 2.0)) / Settings.HorizontalGuidanceGain;
+    const double TurnRadiusCm = 100.0 * (Settings.CourseTurnRateDegrees > 0.0
+        ? BankLimitedRadius : FMath::Max(BankLimitedRadius, GuidanceRadius));
+
+    // A fly-through point can be unusable even though there is room for a
+    // short approach on the near side of the target.
+    const double TargetDistance = FVector::Dist2D(Flight.PositionCm, TargetPosition);
+    const double NearSideOffset = FMath::Min(FlyThroughDistance * 0.5, TargetDistance * 0.35);
+    const double Offsets[] = { FlyThroughDistance, FlyThroughDistance * 0.5, 0.0, -NearSideOffset };
+    bool bNeedsSeparation = false;
+    const TCHAR* LastRejection = TEXT("no usable approach waypoint");
+    for (const double Offset : Offsets)
+    {
+        FVector Waypoint = TargetPosition + ApproachDirection * Offset;
+        Waypoint.Z = AttackHeight;
+        if (bMissionConfigured) Waypoint = ClampToPatrolZone(Waypoint, 0.85);
+        const FVector ToGoal = Waypoint - Flight.PositionCm;
+        const FVector GoalDirection = ToGoal.GetSafeNormal2D();
+        const double Alignment = FVector::DotProduct(Heading, GoalDirection);
+        const double Side = FMath::Abs(FVector::CrossProduct(Heading, GoalDirection).Z);
+        const double MinTurnDistance = TurnRadiusCm * FMath::Max(2.0 * Side, Alignment < 0.0 ? 1.0 : 0.0);
+        if (GoalDirection.IsNearlyZero() || ToGoal.Size2D() < MinTurnDistance)
+        {
+            bNeedsSeparation = true;
+            continue;
+        }
+        // Clipping at the side of the box can move the point off the attack line.
+        if (FVector::DotProduct(GoalDirection, ApproachDirection) < 0.98)
+        {
+            LastRejection = TEXT("patrol boundary moved waypoint off approach line");
+            continue;
+        }
+        if (!SetCombatWaypoint(Waypoint, false, bLiningUp, Target, &LastRejection)) continue;
+        bFinishingEntryLeg = false;
+        bRepositioningForAttack = false;
+        return RecordAttackApproach(true, bLiningUp ? TEXT("waypoint accepted, aligning") : TEXT("waypoint accepted"));
+    }
+
+    const double Now = GetWorld()->GetTimeSeconds();
+    const FVector PreviousLeg = TacticalWaypoint - Flight.PositionCm;
+    if (!bTacticalEgress && Now < TacticalCommandExpires && TacticalAttackTarget.Get() == Target
+        && FVector::DotProduct(Heading, PreviousLeg.GetSafeNormal2D()) >= 0.5
+        && PreviousLeg.Size2D() >= FMath::Max(10000.0, Speed * 100.0)
+        && SetCombatWaypoint(TacticalWaypoint, false, bLiningUp, Target))
+    {
+        return RecordAttackApproach(true, TEXT("continuing previous approach waypoint"));
+    }
+
+    // Reposition after any failed approach plan. Previously only a turn
+    // envelope failure took this branch; terrain and zone failures fell back to patrol.
+    if (!bFinishingEntryLeg)
+    {
+        bRepositioningForAttack = true;
+        LastLaunchTarget = TargetPosition;
+        if (PlanAttackEgress())
+        {
+            const double SeparationTime = FMath::Clamp(TurnRadiusCm * 0.01 / FMath::Max(Speed, 10.0), 5.0, 10.0);
+            AttackRepositionUntil = Now + SeparationTime;
+            bEgressLegFinished = false;
+            return RecordAttackApproach(true, bNeedsSeparation
+                ? TEXT("repositioning: approach inside turn envelope")
+                : TEXT("repositioning: approach waypoint rejected"));
+        }
+        bRepositioningForAttack = false;
+    }
+    return RecordAttackApproach(false, bNeedsSeparation
+        ? TEXT("target inside turn envelope") : LastRejection);
 }
 
 bool AAutonomousAircraft::FlyAttackEgress()
 {
-    if (!CanAcceptCombatOrders()) return false;
-    if (SortieProfile != EAircraftSortieProfile::Custom && GetWorld()->GetTimeSeconds() < NextAttackTime)
+    if (!CanAcceptCombatOrders() || bFinishingEntryLeg) return false;
+    const double CommandTime = GetWorld()->GetTimeSeconds();
+    if (bWaitingForJetSeparation && FVector::Dist2D(Flight.PositionCm, LastLaunchTarget) >= GetJetReentryDistanceCm())
+        bWaitingForJetSeparation = false;
+    if (SortieProfile != EAircraftSortieProfile::Custom
+        && !bWaitingForJetSeparation && CommandTime >= NextAttackTime && CommandTime >= AttackRepositionUntil && !EgressWaypoint.IsSet())
     {
-        if (EgressWaypoint.IsSet()
-            && FVector::Dist2D(Flight.PositionCm, EgressWaypoint.GetValue()) > Flight.VelocityMps.Size() * 150.0
-            && SetCombatWaypoint(EgressWaypoint.GetValue())) return true;
+        const AActor* Target = SortieProfile == EAircraftSortieProfile::Typhoon ? TacticalAttackTarget.Get() : nullptr;
+        if (!CanAttackTarget(Target)) Target = FindAttackTarget();
+        if (IsValid(Target) && IsInsideAttackMinRange(Target))
+        {
+            AttackRepositionUntil = CommandTime + 5.0;
+            ResumePatrol();
+            bRepositioningForAttack = true;
+            bEgressLegFinished = false;
+            LastLaunchTarget = Target->GetActorLocation();
+            bWaitingForJetSeparation = SortieProfile == EAircraftSortieProfile::Typhoon
+                && FVector::Dist2D(Flight.PositionCm, LastLaunchTarget) < GetJetReentryDistanceCm();
+            EgressWaypoint.Reset();
+            StalledEgressWaypoint.Reset();
+            NextEgressPlanTime = 0.0;
+        }
+    }
+    if (SortieProfile != EAircraftSortieProfile::Custom
+        && (CommandTime < NextAttackTime || CommandTime < AttackRepositionUntil || EgressWaypoint.IsSet() || bWaitingForJetSeparation))
+    {
+        if (bEgressLegFinished && !bWaitingForJetSeparation)
+        {
+            ResumePatrol();
+            return true;
+        }
+        const bool bJet = SortieProfile == EAircraftSortieProfile::F18 || SortieProfile == EAircraftSortieProfile::Typhoon;
+        if (EgressWaypoint.IsSet())
+        {
+            const double Now = GetWorld()->GetTimeSeconds();
+            const double SpeedCmPerSecond = Flight.VelocityMps.Size2D() * 100.0;
+            const double Distance = FVector::Dist2D(Flight.PositionCm, EgressWaypoint.GetValue());
+            const double ReachedDistance = bJet ? FMath::Max(7500.0, SpeedCmPerSecond * 2.0)
+                : Flight.VelocityMps.Size() * 150.0;
+
+            if (Distance <= EgressBestDistanceCm - 2000.0)
+            {
+                EgressBestDistanceCm = Distance;
+                LastEgressProgressTime = Now;
+            }
+            const bool bStalledEgress = Now - LastEgressProgressTime >= 5.0;
+            if (!bStalledEgress && Distance > ReachedDistance
+                && SetCombatWaypoint(EgressWaypoint.GetValue(), true)) return true;
+
+            if (bStalledEgress)
+            {
+                StalledEgressWaypoint = EgressWaypoint;
+                if (bShowFlightRoute)
+                    UE_LOG(LogTemp, Log, TEXT("%s: replanning combat egress after five seconds without progress."), *GetName());
+            }
+            if (bStalledEgress || Distance <= ReachedDistance)
+            {
+                EgressWaypoint.Reset();
+                ResumePatrol();
+                if (!bWaitingForJetSeparation
+                    && (Distance <= ReachedDistance || (Now >= NextAttackTime && Now >= AttackRepositionUntil)))
+                {
+                    if (bRepositioningForAttack) AttackRepositionUntil = 0.0;
+                    bEgressLegFinished = true;
+                    return true;
+                }
+            }
+        }
         if (PlanAttackEgress()) return true;
+        if (bTacticalEgress && GetWorld()->GetTimeSeconds() < TacticalCommandExpires) return true;
         ResumePatrol();
         return true;
     }
@@ -761,7 +1609,7 @@ bool AAutonomousAircraft::FlyAttackEgress()
         return true;
     }
     FVector Waypoint = GetActorLocation() + GetActorForwardVector().GetSafeNormal2D() * 150000.0;
-    return SetCombatWaypoint(Waypoint);
+    return SetCombatWaypoint(Waypoint, true);
 }
 
 bool AAutonomousAircraft::PlanAttackEgress()
@@ -772,7 +1620,7 @@ bool AAutonomousAircraft::PlanAttackEgress()
     EgressWaypoint.Reset();
 
     FVector EgressReference = LastLaunchTarget;
-    if (SortieProfile == EAircraftSortieProfile::Typhoon)
+    if (!bRepositioningForAttack && SortieProfile == EAircraftSortieProfile::Typhoon)
     {
         static const FName IncomingMissileTag(TEXT("PlayerAirMissile"));
         TArray<AActor*> IncomingMissiles;
@@ -790,33 +1638,109 @@ bool AAutonomousAircraft::PlanAttackEgress()
     }
     const FVector Away = (Flight.PositionCm - EgressReference).GetSafeNormal2D();
     const FVector Heading = Flight.VelocityMps.GetSafeNormal2D();
-    const double TurnAngle = SortieProfile == EAircraftSortieProfile::Typhoon ? 90.0
-        : SortieProfile == EAircraftSortieProfile::F18 ? 60.0 : 30.0;
+    const bool bF18 = SortieProfile == EAircraftSortieProfile::F18;
+    const bool bJet = bF18 || SortieProfile == EAircraftSortieProfile::Typhoon;
+    const bool bExtendAway = bWaitingForJetSeparation && (bRepositioningForAttack || Now >= NextAttackTime);
+    const FVector TurnReference = bExtendAway ? Away : (bF18 || bRepositioningForAttack ? Heading : Away);
+    const double TurnAngle = bExtendAway || bRepositioningForAttack ? 35.0 : (bJet ? 90.0 : 30.0);
     const double Distance = Flight.VelocityMps.Size() * ManeuverRandom.FRandRange(450.0, 700.0);
     const double TurnVariation = ManeuverRandom.FRandRange(-12.0, 12.0);
-    const FVector Left = Away.RotateAngleAxis(-(TurnAngle + TurnVariation), FVector::UpVector);
-    const FVector Right = Away.RotateAngleAxis(TurnAngle + TurnVariation, FVector::UpVector);
-    const bool bTryLeftFirst = FVector::DotProduct(Heading, Left) >= FVector::DotProduct(Heading, Right);
-    const FVector Directions[] = { bTryLeftFirst ? Left : Right, bTryLeftFirst ? Right : Left };
+    const FVector Left = TurnReference.RotateAngleAxis(-(TurnAngle + TurnVariation), FVector::UpVector);
+    const FVector Right = TurnReference.RotateAngleAxis(TurnAngle + TurnVariation, FVector::UpVector);
+    const FVector SidePreference = bF18 || bRepositioningForAttack ? Away : Heading;
+    const bool bTryLeftFirst = FVector::DotProduct(SidePreference, Left) >= FVector::DotProduct(SidePreference, Right);
+    const FVector Directions[] = { bTryLeftFirst ? Left : Right, bTryLeftFirst ? Right : Left, bExtendAway ? Away : Heading };
+    const int32 DirectionCount = bExtendAway || bRepositioningForAttack ? UE_ARRAY_COUNT(Directions) : 2;
 
-    for (const FVector& Direction : Directions)
+    constexpr double LegScales[] = { 1.0, 0.7, 0.45 };
+    const int32 LegCount = bJet ? UE_ARRAY_COUNT(LegScales) : 1;
+    const double MinDistance = Flight.VelocityMps.Size() * (bJet ? 120.0 : 250.0);
+    const double MaxStraightAlignment = FMath::Cos(FMath::DegreesToRadians(35.0));
+    for (int32 Leg = 0; Leg < LegCount; ++Leg)
     {
-        FVector Waypoint = Flight.PositionCm + Direction * Distance;
-        const double Ground = GroundHeightAt(Waypoint);
-        const double Clearance = MinimumGroundClearanceCm + 1500.0;
-        Waypoint.Z = Ground > -100000000.0 ? Ground + Clearance : Flight.PositionCm.Z;
-        if (bMissionConfigured) Waypoint = ClampToPatrolZone(Waypoint, 0.8);
-        if (FVector::Dist2D(Flight.PositionCm, Waypoint) < Flight.VelocityMps.Size() * 250.0) continue;
-        if (SetCombatWaypoint(Waypoint))
+        for (int32 Index = 0; Index < DirectionCount; ++Index)
+        {
+            const FVector& Direction = Directions[Index];
+            FVector Waypoint = Flight.PositionCm + Direction * (Distance * LegScales[Leg]);
+            if (bMissionConfigured) Waypoint = ClampToPatrolZone(Waypoint, 0.8);
+            if (FVector::Dist2D(Flight.PositionCm, Waypoint) < MinDistance) continue;
+            if (bExtendAway && FVector::DistSquared2D(Waypoint, LastLaunchTarget)
+                <= FVector::DistSquared2D(Flight.PositionCm, LastLaunchTarget)) continue;
+            if (StalledEgressWaypoint.IsSet()
+                && FVector::DistSquared2D(Waypoint, StalledEgressWaypoint.GetValue()) < FMath::Square(10000.0)) continue;
+            const FVector ActualDirection = (Waypoint - Flight.PositionCm).GetSafeNormal2D();
+            if (bJet && !bExtendAway && !bRepositioningForAttack
+                && FVector::DotProduct(Heading, ActualDirection) > MaxStraightAlignment) continue;
+
+            const double Ground = GroundHeightAt(Waypoint);
+            Waypoint.Z = Ground > -100000000.0 ? Ground + MinimumGroundClearanceCm + 1500.0 : Flight.PositionCm.Z;
+            if (SortieProfile == EAircraftSortieProfile::Typhoon)
+                Waypoint.Z = FMath::Max(Waypoint.Z, Flight.PositionCm.Z);
+            if (bMissionConfigured) Waypoint = ClampToPatrolZone(Waypoint, 0.8);
+            if (bRepositioningForAttack)
+            {
+                Waypoint.Z = FMath::Max3(Waypoint.Z, Flight.PositionCm.Z, SafeAltitudeCm);
+            }
+            if (bF18 && !bRepositioningForAttack)
+            {
+                constexpr double VerticalStepCm = 12000.0;
+                constexpr double MinimumVerticalStepCm = 1500.0;
+                const double CurrentAltitude = Flight.PositionCm.Z;
+                FVector ClimbWaypoint(Waypoint.X, Waypoint.Y, CurrentAltitude + VerticalStepCm);
+                FVector DiveWaypoint(Waypoint.X, Waypoint.Y, CurrentAltitude - VerticalStepCm);
+                if (bMissionConfigured)
+                {
+                    ClimbWaypoint = ClampToPatrolZone(ClimbWaypoint, 0.8);
+                    DiveWaypoint = ClampToPatrolZone(DiveWaypoint, 0.8);
+                }
+                // Preserve terrain clearance at the waypoint and along the current heading.
+                DiveWaypoint.Z = FMath::Max(DiveWaypoint.Z, FMath::Max(Waypoint.Z, SafeAltitudeCm + 1500.0));
+                if ((ClimbWaypoint.Z >= CurrentAltitude + MinimumVerticalStepCm && SetCombatWaypoint(ClimbWaypoint, true))
+                    || (DiveWaypoint.Z <= CurrentAltitude - MinimumVerticalStepCm && SetCombatWaypoint(DiveWaypoint, true)))
+                {
+                    EgressWaypoint = TacticalWaypoint;
+                    EgressBestDistanceCm = FVector::Dist2D(Flight.PositionCm, TacticalWaypoint);
+                    LastEgressProgressTime = Now;
+                    return true;
+                }
+            }
+            if (SetCombatWaypoint(Waypoint, true))
+            {
+                EgressWaypoint = TacticalWaypoint;
+                EgressBestDistanceCm = FVector::Dist2D(Flight.PositionCm, TacticalWaypoint);
+                LastEgressProgressTime = Now;
+                return true;
+            }
+        }
+    }
+    if (bMissionConfigured)
+    {
+        // If every normal egress leg was rejected, recover inward first.
+        // Jet separation is still checked before the next attack.
+        FVector Recovery = bAvoidingBoundary ? BoundaryWaypoint : PatrolTransform.GetLocation();
+        if (!bAvoidingBoundary) Recovery.Z = Flight.PositionCm.Z;
+        if (FVector::DistSquared2D(Flight.PositionCm, Recovery) >= FMath::Square(MinDistance)
+            && (!StalledEgressWaypoint.IsSet()
+                || FVector::DistSquared2D(Recovery, StalledEgressWaypoint.GetValue()) >= FMath::Square(10000.0))
+            && SetCombatWaypoint(Recovery, true))
         {
             EgressWaypoint = TacticalWaypoint;
+            EgressBestDistanceCm = FVector::Dist2D(Flight.PositionCm, TacticalWaypoint);
+            LastEgressProgressTime = Now;
             return true;
         }
     }
+    if (bJet && bShowFlightRoute)
+        UE_LOG(LogTemp, Log, TEXT("%s: no safe combat egress waypoint for this turn."), *GetName());
     return false;
 }
 
 void AAutonomousAircraft::ResumePatrol()
 {
-    if (HasAuthority()) TacticalCommandExpires = 0.0;
+    if (HasAuthority())
+    {
+        TacticalCommandExpires = 0.0;
+        TacticalAttackTarget.Reset();
+        bAttackRunActive = false;
+    }
 }

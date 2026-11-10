@@ -49,6 +49,12 @@ struct APEX_BARAGGE_API FAircraftFlightSettings
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Autopilot", meta = (ClampMin = "1"))
     double MaxPitchRateDegrees = 20.0;
 
+    bool bUseEgressAltitudeControl = false;
+    bool bTrackExitGlideSlope = false;
+    bool bAssistExitAltitude = false;
+    bool bUseApproachSpeedBrake = false;
+    double HorizontalGuidanceGain = 1.0;
+    double CourseTurnRateDegrees = 0.0;
     double TurnSpeedMps = 0.0;
     double SpeedLimitMps = 0.0;
 };
@@ -69,6 +75,7 @@ struct APEX_BARAGGE_API FAircraftFlightState
 class APEX_BARAGGE_API FAircraftFlightModel
 {
 public:
+    static constexpr double CourseAssistMaxG = 1.25;
     static double LiftCoefficient(double AlphaRadians, const FAircraftFlightSettings& Settings);
     static bool Step(FAircraftFlightState& State, const FAircraftFlightSettings& Settings,
         const FVector& TargetCm, double MinimumAltitudeCm, double GravityMps2, double Dt);

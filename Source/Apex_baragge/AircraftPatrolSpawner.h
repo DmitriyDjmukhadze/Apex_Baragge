@@ -27,6 +27,9 @@ public:
     TObjectPtr<AActor> SpawnMarker;
     UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Aircraft|Level Markers")
     TObjectPtr<AActor> DespawnMarker;
+    UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Aircraft|Level Markers",
+        meta = (ToolTip = "Ordered Target Points for the return flight. Place the last one on the straight approach to the exit box."))
+    TArray<TObjectPtr<AActor>> ExitApproachMarkers;
     UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Aircraft|Level Markers")
     TObjectPtr<ATriggerBox> PatrolZone;
 

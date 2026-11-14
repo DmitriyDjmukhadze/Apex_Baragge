@@ -102,7 +102,7 @@ public:
     // Called by the spawner before FinishSpawning. Area uses world cm
     void ConfigureMission(const FTransform& AreaTransform, const FVector& AreaHalfExtent,
         const FVector& ReturnPoint, double PatrolSeconds, int32 Seed, const UBoxComponent* ExitBox,
-        const TArray<FVector>& ApproachPoints);
+        const TArray<FVector>& ApproachPoints, const UBoxComponent* F18ReentryBox = nullptr);
     UFUNCTION(BlueprintCallable, Category = "Aircraft|Mission")
     void RequestReturn();
 
@@ -177,6 +177,12 @@ private:
     FRandomStream ManeuverRandom;
 
     void ApplySortieProfile();
+    FTransform F18ReentryTransform = FTransform::Identity;
+    FBox F18ReentryBounds = FBox(ForceInit);
+    bool bTryF18ReentryZone = false;
+    bool bFollowingF18ReentryPoint = false;
+
+    bool PlanF18ReentryPoint();
     bool PlanAttackEgress();
     bool CanAcceptCombatOrders() const;
     bool IsAlignedForAttack(const AActor* Target) const;

@@ -33,6 +33,9 @@ public:
     UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Aircraft|Level Markers")
     TObjectPtr<ATriggerBox> PatrolZone;
 
+    UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Aircraft|Level Markers")
+    TObjectPtr<ATriggerBox> F18ReentryZone;
+
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aircraft|Spawn")
     TSubclassOf<AAutonomousAircraft> AircraftClass;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aircraft|Spawn")

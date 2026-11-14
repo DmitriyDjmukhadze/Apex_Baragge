@@ -137,8 +137,10 @@ void AAircraftPatrolSpawner::SpawnAircraft()
             ExitApproachPoints.Num(), IsValid(ExitBox) ? 1 : 0);
     }
     // Preserve oriented/scaled patrol bounds, but keep aircraft physical root at scale 1.
+    const UBoxComponent* ReentryBox = IsValid(F18ReentryZone)
+        ? Cast<UBoxComponent>(F18ReentryZone->GetCollisionComponent()) : nullptr;
     Plane->ConfigureMission(Zone->GetComponentTransform(), Zone->GetUnscaledBoxExtent(),
-        ReturnLocation, PatrolDurationSeconds, RandomSeed + TotalSpawned, ExitBox, ExitApproachPoints);
+        ReturnLocation, PatrolDurationSeconds, RandomSeed + TotalSpawned, ExitBox, ExitApproachPoints, ReentryBox);
     ++TotalSpawned;
     UGameplayStatics::FinishSpawningActor(Plane, Transform);
     if (!IsValid(Plane) || Plane->IsActorBeingDestroyed())

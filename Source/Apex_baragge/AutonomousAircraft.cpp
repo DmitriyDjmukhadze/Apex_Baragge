@@ -105,7 +105,7 @@ AAutonomousAircraft::AAutonomousAircraft()
 
 void AAutonomousAircraft::ConfigureMission(const FTransform& Area, const FVector& Extent,
     const FVector& ReturnPoint, double Seconds, int32 Seed, const UBoxComponent* ExitBox,
-    const TArray<FVector>& ApproachPoints)
+    const TArray<FVector>& ApproachPoints, const UBoxComponent* F18ReentryBox)
 {
     if (HasActorBegunPlay()) return;
     PatrolTransform = Area;
@@ -121,6 +121,13 @@ void AAutonomousAircraft::ConfigureMission(const FTransform& Area, const FVector
         ExitApproachPoints = ApproachPoints;
     }
     PatrolDuration = FMath::IsFinite(Seconds) ? FMath::Max(Seconds, 1.0) : 120.0;
+    F18ReentryBounds = FBox(ForceInit);
+    if (IsValid(F18ReentryBox))
+    {
+        F18ReentryTransform = F18ReentryBox->GetComponentTransform();
+        const FVector HalfExtent = F18ReentryBox->GetUnscaledBoxExtent();
+        F18ReentryBounds = FBox(-HalfExtent, HalfExtent);
+    }
     RouteRandom.Initialize(Seed);
     ManeuverRandom.Initialize(Seed ^ 0x51A17);
     bMissionConfigured = true;
@@ -1176,7 +1183,7 @@ bool AAutonomousAircraft::CanLaunchAttackMissile(AActor* Target) const
             ? FMath::Max(170.0, (CeilingZ - GroundZ) * 0.007) : 170.0;
         MinAltitude = FMath::Min(MinAltitude, TightMinAltitude);
     }
-    if (AltitudeMeters < MinAltitude) return ReportLaunchCheck(TEXT("Below minimum launch altitude"), Target);
+    if (SortieProfile != EAircraftSortieProfile::F18 && AltitudeMeters < MinAltitude) return ReportLaunchCheck(TEXT("Below minimum launch altitude"), Target);
     if (AltitudeMeters > MaxLaunchAltitudeMeters) return ReportLaunchCheck(TEXT("Above maximum launch altitude"), Target);
     const FVector LaunchPosition = GetMissileLaunchPosition();
     const FVector ToTarget = Target->GetActorLocation() - LaunchPosition;
@@ -1256,6 +1263,9 @@ bool AAutonomousAircraft::TryLaunchAttackMissile(AActor* Target)
     EgressWaypoint.Reset();
     StalledEgressWaypoint.Reset();
     NextEgressPlanTime = 0.0;
+    bFollowingF18ReentryPoint = false;
+    bTryF18ReentryZone = bWaitingForJetSeparation
+        && SortieProfile == EAircraftSortieProfile::F18 && F18ReentryBounds.IsValid;
     ApproachHeightVariationMeters = ManeuverRandom.FRandRange(-25.0, 25.0);
     UGameplayStatics::FinishSpawningActor(Missile, SpawnTransform);
     if (bShowFlightRoute)
@@ -1532,7 +1542,16 @@ bool AAutonomousAircraft::FlyAttackEgress()
 {
     if (!CanAcceptCombatOrders() || bFinishingEntryLeg) return false;
     const double CommandTime = GetWorld()->GetTimeSeconds();
-    if (bWaitingForJetSeparation && FVector::Dist2D(Flight.PositionCm, LastLaunchTarget) >= GetJetReentryDistanceCm())
+    if (bTryF18ReentryZone)
+    {
+        bTryF18ReentryZone = false;
+        bFollowingF18ReentryPoint = PlanF18ReentryPoint();
+        if (bFollowingF18ReentryPoint) return true;
+        if (bShowFlightRoute)
+            UE_LOG(LogTemp, Log, TEXT("%s: Reentry fallback (no usable point in F18 Reentry Zone)."), *GetName());
+    }
+    if (bWaitingForJetSeparation && !bFollowingF18ReentryPoint
+        && FVector::Dist2D(Flight.PositionCm, LastLaunchTarget) >= GetJetReentryDistanceCm())
         bWaitingForJetSeparation = false;
     if (SortieProfile != EAircraftSortieProfile::Custom
         && !bWaitingForJetSeparation && CommandTime >= NextAttackTime && CommandTime >= AttackRepositionUntil && !EgressWaypoint.IsSet())
@@ -1566,27 +1585,49 @@ bool AAutonomousAircraft::FlyAttackEgress()
         {
             const double Now = GetWorld()->GetTimeSeconds();
             const double SpeedCmPerSecond = Flight.VelocityMps.Size2D() * 100.0;
-            const double Distance = FVector::Dist2D(Flight.PositionCm, EgressWaypoint.GetValue());
-            const double ReachedDistance = bJet ? FMath::Max(7500.0, SpeedCmPerSecond * 2.0)
-                : Flight.VelocityMps.Size() * 150.0;
+            const double Distance = bFollowingF18ReentryPoint
+                ? FVector::Dist(Flight.PositionCm, EgressWaypoint.GetValue())
+                : FVector::Dist2D(Flight.PositionCm, EgressWaypoint.GetValue());
+            const double ReachedDistance = bFollowingF18ReentryPoint
+                ? FMath::Clamp(SpeedCmPerSecond * 0.35, 2500.0, 6000.0)
+                : (bJet ? FMath::Max(7500.0, SpeedCmPerSecond * 2.0) : Flight.VelocityMps.Size() * 150.0);
 
-            if (Distance <= EgressBestDistanceCm - 2000.0)
+            // Track lateral progress separately from arrival, which still requires altitude.
+            const double ProgressDistance = FVector::Dist2D(Flight.PositionCm, EgressWaypoint.GetValue());
+            if (ProgressDistance <= EgressBestDistanceCm - 2000.0)
             {
-                EgressBestDistanceCm = Distance;
+                EgressBestDistanceCm = ProgressDistance;
                 LastEgressProgressTime = Now;
             }
-            const bool bStalledEgress = Now - LastEgressProgressTime >= 5.0;
-            if (!bStalledEgress && Distance > ReachedDistance
+            const double ProgressTimeout = bFollowingF18ReentryPoint ? 10.0 : 5.0;
+            const bool bStalledEgress = Now - LastEgressProgressTime >= ProgressTimeout;
+            const bool bNeedsWaypoint = Distance > ReachedDistance;
+            if (bNeedsWaypoint && !bStalledEgress
                 && SetCombatWaypoint(EgressWaypoint.GetValue(), true)) return true;
 
-            if (bStalledEgress)
+            const bool bF18PointRejected = bFollowingF18ReentryPoint && bNeedsWaypoint;
+            if (bStalledEgress || bF18PointRejected)
             {
                 StalledEgressWaypoint = EgressWaypoint;
-                if (bShowFlightRoute)
+                if (bShowFlightRoute && bStalledEgress && !bFollowingF18ReentryPoint)
                     UE_LOG(LogTemp, Log, TEXT("%s: replanning combat egress after five seconds without progress."), *GetName());
             }
-            if (bStalledEgress || Distance <= ReachedDistance)
+            if (bStalledEgress || bF18PointRejected || !bNeedsWaypoint)
             {
+                if (bFollowingF18ReentryPoint)
+                {
+                    bFollowingF18ReentryPoint = false;
+                    if (!bNeedsWaypoint) bWaitingForJetSeparation = false;
+                    if (bShowFlightRoute)
+                    {
+                        const TCHAR* Status = !bNeedsWaypoint ? TEXT("Reentry point reached")
+                            : bStalledEgress ? TEXT("Reentry fallback (no progress)")
+                            : TEXT("Reentry fallback (leg rejected)");
+                        UE_LOG(LogTemp, Log, TEXT("%s: %s | horizontal=%.0f m | vertical=%.0f m."),
+                            *GetName(), Status, ProgressDistance * 0.01,
+                            FMath::Abs(Flight.PositionCm.Z - EgressWaypoint.GetValue().Z) * 0.01);
+                    }
+                }
                 EgressWaypoint.Reset();
                 ResumePatrol();
                 if (!bWaitingForJetSeparation
@@ -1610,6 +1651,53 @@ bool AAutonomousAircraft::FlyAttackEgress()
     }
     FVector Waypoint = GetActorLocation() + GetActorForwardVector().GetSafeNormal2D() * 150000.0;
     return SetCombatWaypoint(Waypoint, true);
+}
+
+bool AAutonomousAircraft::PlanF18ReentryPoint()
+{
+    const FVector AircraftLocal = F18ReentryTransform.InverseTransformPosition(Flight.PositionCm);
+    const FVector Center = AircraftLocal.BoundToBox(F18ReentryBounds.Min, F18ReentryBounds.Max);
+    const FVector HalfExtent = F18ReentryBounds.GetExtent();
+    const FVector SampleRadius = HalfExtent * 0.4;
+    const FVector Min = (Center - SampleRadius).ComponentMax(F18ReentryBounds.Min);
+    const FVector Max = (Center + SampleRadius).ComponentMin(F18ReentryBounds.Max);
+
+    TArray<FVector, TInlineAllocator<12>> Candidates;
+    for (int32 Index = 0; Index < 12; ++Index)
+    {
+        const double X = ManeuverRandom.FRandRange(Min.X, Max.X);
+        const double Y = ManeuverRandom.FRandRange(Min.Y, Max.Y);
+        const double Z = ManeuverRandom.FRandRange(Min.Z, Max.Z);
+        Candidates.Add(F18ReentryTransform.TransformPosition(FVector(X, Y, Z)));
+    }
+    Candidates.Sort([this](const FVector& A, const FVector& B)
+        {
+            return FVector::DistSquared(Flight.PositionCm, A) < FVector::DistSquared(Flight.PositionCm, B);
+        });
+
+    const double MinimumSeparation = GetJetReentryDistanceCm();
+    const double MinimumLeg = FMath::Max(12000.0, Flight.VelocityMps.Size2D() * 150.0);
+    for (FVector Point : Candidates)
+    {
+        if (!PrepareAirLeg(Flight.PositionCm, Point)) continue;
+        const FVector LocalPoint = F18ReentryTransform.InverseTransformPosition(Point);
+        if (!F18ReentryBounds.IsInsideOrOn(LocalPoint)
+            || !ClampToPatrolZone(Point, 0.85).Equals(Point, 1.0)
+            || FVector::Dist2D(Point, LastLaunchTarget) < MinimumSeparation
+            || FVector::Dist2D(Point, Flight.PositionCm) < MinimumLeg) continue;
+
+        if (SetCombatWaypoint(Point, true))
+        {
+            EgressWaypoint = TacticalWaypoint;
+            EgressBestDistanceCm = FVector::Dist2D(Flight.PositionCm, TacticalWaypoint);
+            LastEgressProgressTime = GetWorld()->GetTimeSeconds();
+            if (bShowFlightRoute)
+                UE_LOG(LogTemp, Log, TEXT("%s: Reentry point selected at %s."),
+                    *GetName(), *TacticalWaypoint.ToCompactString());
+            return true;
+        }
+    }
+    return false;
 }
 
 bool AAutonomousAircraft::PlanAttackEgress()

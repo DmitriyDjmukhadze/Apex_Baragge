@@ -1242,7 +1242,7 @@ bool AAutonomousAircraft::TryLaunchAttackMissile(AActor* Target)
         SpawnTransform, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
     if (!IsValid(Missile)) return ReportLaunchCheck(TEXT("Missile spawn failed"), Target);
     FlightBody->IgnoreActorWhenMoving(Missile, true);
-    Missile->ConfigureLaunch(Target);
+    Missile->ConfigureLaunch(Target, bMissileRequiresLauncher);
     --MissilesRemaining;
     const double Now = GetWorld()->GetTimeSeconds();
     NextAttackTime = Now + FMath::Max(AttackCooldownSeconds, 1.0);

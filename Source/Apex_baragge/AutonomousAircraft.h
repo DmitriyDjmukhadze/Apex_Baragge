@@ -108,6 +108,9 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat")
     TSubclassOf<AEnemyAircraftMissile> AttackMissileClass;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat")
+    bool bMissileRequiresLauncher = false;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat")
     FName AttackTargetTag = TEXT("EnemyAirStrikeTarget");
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Combat", meta = (ClampMin = "1"))

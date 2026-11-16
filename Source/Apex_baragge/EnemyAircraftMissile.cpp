@@ -2,6 +2,16 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "DrawDebugHelpers.h"
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+    TAutoConsoleVariable<int32> CVarEnemyMissileDebug(
+        TEXT("ab.EnemyMissileDebug"),
+        0,
+        TEXT("Draw and log flight diagnostics for enemy missiles spawned while enabled."));
+}
 
 AEnemyAircraftMissile::AEnemyAircraftMissile()
 {
@@ -37,8 +47,9 @@ AEnemyAircraftMissile::AEnemyAircraftMissile()
     ProjectileMovement->bAutoActivate = false;
 }
 
-void AEnemyAircraftMissile::ConfigureLaunch(AActor* Target)
+void AEnemyAircraftMissile::ConfigureLaunch(AActor* Target, bool bInRequiresLauncher)
 {
+    bRequiresLauncher = bInRequiresLauncher;
     if (IsValid(Target) && Target->GetRootComponent())
     {
         ProjectileMovement->HomingTargetComponent = Target->GetRootComponent();
@@ -50,9 +61,85 @@ void AEnemyAircraftMissile::BeginPlay()
 {
     Super::BeginPlay();
     if (!HasAuthority()) return;
-    if (AActor* Launcher = GetOwner()) Collision->IgnoreActorWhenMoving(Launcher, true);
+    if (AActor* Launcher = GetOwner())
+    {
+        Collision->IgnoreActorWhenMoving(Launcher, true);
+        if (bRequiresLauncher)
+        {
+            Launcher->OnDestroyed.AddDynamic(this, &AEnemyAircraftMissile::HandleLauncherDestroyed);
+        }
+    }
+    else if (bRequiresLauncher)
+    {
+        HandleLauncherDestroyed(nullptr);
+    }
     ProjectileMovement->OnProjectileStop.AddDynamic(this, &AEnemyAircraftMissile::HandleProjectileStop);
     ProjectileMovement->Activate();
+
+    if (CVarEnemyMissileDebug.GetValueOnGameThread() != 0)
+    {
+        LastDebugLocation = GetActorLocation();
+        const USceneComponent* Target = ProjectileMovement->HomingTargetComponent.Get();
+        bDebugWasTracking = ProjectileMovement->bIsHomingProjectile && IsValid(Target);
+        UE_LOG(LogTemp, Log, TEXT("EnemyMissileDebug %s launcher=%s target=%s tracking=%d speed=%.0f turnSetting=%.0f"),
+            *GetName(), *GetNameSafe(GetOwner()), *GetNameSafe(Target ? Target->GetOwner() : nullptr),
+            bDebugWasTracking, ProjectileMovement->Velocity.Size(), ProjectileMovement->HomingAccelerationMagnitude);
+        GetWorldTimerManager().SetTimer(FlightDebugTimer, this, &AEnemyAircraftMissile::DrawFlightDebug, 0.05f, true);
+    }
+}
+
+void AEnemyAircraftMissile::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (FlightDebugTimer.IsValid())
+    {
+        GetWorldTimerManager().ClearTimer(FlightDebugTimer);
+    }
+
+    if (HasAuthority() && bRequiresLauncher)
+    {
+        if (AActor* Launcher = GetOwner())
+        {
+            Launcher->OnDestroyed.RemoveDynamic(this, &AEnemyAircraftMissile::HandleLauncherDestroyed);
+        }
+    }
+    Super::EndPlay(EndPlayReason);
+}
+
+void AEnemyAircraftMissile::DrawFlightDebug()
+{
+    const bool bTracking = ProjectileMovement->bIsHomingProjectile
+        && ProjectileMovement->HomingTargetComponent.IsValid();
+    const FVector CurrentLocation = GetActorLocation();
+#if ENABLE_DRAW_DEBUG
+    DrawDebugLine(GetWorld(), LastDebugLocation, CurrentLocation,
+        bTracking ? FColor::Cyan : FColor(255, 128, 0), false, 6.0f, 0, 5.0f);
+#endif
+    LastDebugLocation = CurrentLocation;
+
+    if (bTracking != bDebugWasTracking)
+    {
+        UE_LOG(LogTemp, Log, TEXT("EnemyMissileDebug %s tracking=%d"), *GetName(), bTracking);
+        bDebugWasTracking = bTracking;
+    }
+}
+
+void AEnemyAircraftMissile::HandleLauncherDestroyed(AActor*)
+{
+    if (!HasAuthority() || IsActorBeingDestroyed()) return;
+
+    if (const USceneComponent* TargetComponent = ProjectileMovement->HomingTargetComponent.Get())
+    {
+        const FVector LastTargetLocation = TargetComponent->GetComponentLocation();
+        const FVector Direction = (LastTargetLocation - GetActorLocation()).GetSafeNormal();
+        if (!Direction.IsNearlyZero())
+        {
+            ProjectileMovement->Velocity = Direction * ProjectileMovement->Velocity.Size();
+            ProjectileMovement->UpdateComponentVelocity();
+        }
+    }
+
+    ProjectileMovement->HomingTargetComponent.Reset();
+    ProjectileMovement->bIsHomingProjectile = false;
 }
 
 void AEnemyAircraftMissile::HandleProjectileStop(const FHitResult& Hit)

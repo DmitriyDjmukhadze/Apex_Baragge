@@ -17,13 +17,21 @@ public class Apex_baragge : ModuleRules
         });
 
         PublicDependencyModuleNames.AddRange(new string[]
-        {
+        { 
             "Core",
             "CoreUObject",
             "Engine",
             "InputCore",
             "NavigationSystem"
         });
+
+        foreach (string RequiredModule in new[] { "Niagara", "NavigationSystem", "AIModule" })
+        {
+            if (!PublicDependencyModuleNames.Contains(RequiredModule))
+            {
+                PublicDependencyModuleNames.Add(RequiredModule);
+            }
+        }
 
         // Uncomment if you are using Slate UI
         // PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

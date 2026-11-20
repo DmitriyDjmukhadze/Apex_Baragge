@@ -31,6 +31,8 @@ namespace TrackedDrive::Private
 
 namespace TrackedDrive::Private
 {
+    // Calculate traction-limited drive, steering, and lateral grip forces for one track.
+    // Drive, steering and lateral grip share a single traction limit.
     FVector CalculateForce(const FForceFrame& Frame, const FForceInput& In,
         const FTrackedDriveForceSettings& S)
     {
@@ -58,6 +60,7 @@ namespace TrackedDrive::Private
             }
         }
 
+        // Resolve directions on the contact surface.
         const FVector Normal = In.GroundNormal.GetSafeNormal(0.0001);
         const FVector Forward = FVector::VectorPlaneProject(Frame.Forward, Normal).GetSafeNormal(0.0001);
         const FVector Right = FVector::CrossProduct(Normal, Forward).GetSafeNormal(0.0001);
@@ -76,6 +79,7 @@ namespace TrackedDrive::Private
         const double Brake = FMath::Max(S.BrakeAcceleration, 0.0);
         const double ReverseThreshold = FMath::Max(S.ReverseSteeringThreshold, 0.0);
 
+        // Forward drive, reverse and braking.
         double DriveAcceleration;
         if (In.bForwardHeld && !In.bReverseHeld)
         {
@@ -98,6 +102,7 @@ namespace TrackedDrive::Private
             DriveAcceleration = FMath::Clamp(-CenterSpeed * Response, -Brake, Brake);
         }
 
+        // Steering demand and lateral grip.
         double Steering = FMath::Clamp(In.SteerInput, -1.0, 1.0);
         if (FVector::DotProduct(In.CenterVelocity, Frame.Forward) < -ReverseThreshold)
         {
@@ -121,8 +126,12 @@ namespace TrackedDrive::Private
         const FVector Force = Acceleration * (FMath::Max(Frame.Mass, 0.001) * 0.5);
         return Force.ContainsNaN() ? FVector::ZeroVector : Force;
     }
+
+
 }
 
+// Calculate the force applied at one track contact.
+// The caller applies the returned force to the physics body.
 FVector UTrackedDriveLibrary::CalculateGroundTrackForce(
     UPrimitiveComponent* Body, const FVector& GroundNormal, const FVector& ContactPoint,
     const FVector& CenterVelocity, const FVector& PointVelocity, double DeltaSeconds,
@@ -154,3 +163,4 @@ FVector UTrackedDriveLibrary::CalculateGroundTrackForce(
     Input.MaxTurnSpeed = MaxTurnSpeed;
     return TrackedDrive::Private::CalculateForce(Frame, Input, Settings);
 }
+

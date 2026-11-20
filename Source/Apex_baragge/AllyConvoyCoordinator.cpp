@@ -20,16 +20,21 @@
 
 namespace
 {
+    // Check that a convoy vehicle exists and has not been destroyed.
     bool Alive(const APawn* Vehicle)
     {
         if (!IsValid(Vehicle) || Vehicle->IsActorBeingDestroyed()) return false;
+
         const UAllyVehicleDestructionComponent* Destruction = Vehicle->FindComponentByClass<UAllyVehicleDestructionComponent>();
         return !Vehicle->ActorHasTag(TEXT("DestroyedVehicle")) && (!Destruction || !Destruction->bDestroyed);
     }
 
+
+    // Read collision half extents used for vehicle clearance checks.
     FVector HalfSize(const APawn* Vehicle)
     {
         if (const UBoxComponent* Body = Cast<UBoxComponent>(Vehicle->GetRootComponent())) return Body->GetScaledBoxExtent();
+
         if (const UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(Vehicle->GetRootComponent()))
         {
             return Body->CalcBounds(FTransform(FQuat::Identity, FVector::ZeroVector, Body->GetComponentScale())).BoxExtent;
@@ -37,6 +42,8 @@ namespace
         return FVector(200.0, 130.0, 80.0);
     }
 
+
+    // Read the vehicle driving direction from its arrow or actor transform.
     FVector Forward(const APawn* Vehicle)
     {
         TInlineComponentArray<UArrowComponent*> Arrows(Vehicle);
@@ -47,6 +54,8 @@ namespace
         return Vehicle->GetActorForwardVector().GetSafeNormal2D();
     }
 
+
+    // Sweep the vehicle collision box toward a candidate position.
     bool SweepVehicle(APawn* Vehicle, const FVector& End, FHitResult& Hit, double ExtraYaw = 0.0)
     {
         FVector Extent = HalfSize(Vehicle);
@@ -58,8 +67,11 @@ namespace
         return Vehicle->GetWorld()->SweepSingleByChannel(Hit, Vehicle->GetActorLocation(), End,
             Rotation.Quaternion(), ECC_Visibility, FCollisionShape::MakeBox(Extent), Query);
     }
+
+
 }
 
+// Create the components and set the initial defaults.
 AAllyConvoyCoordinator::AAllyConvoyCoordinator()
 {
     bReplicates = true;
@@ -68,6 +80,8 @@ AAllyConvoyCoordinator::AAllyConvoyCoordinator()
     PrimaryActorTick.TickGroup = TG_PrePhysics;
 }
 
+
+// Set up the component or actor when play begins.
 void AAllyConvoyCoordinator::BeginPlay()
 {
     Super::BeginPlay();
@@ -91,9 +105,12 @@ void AAllyConvoyCoordinator::BeginPlay()
     }
 }
 
+
+// Replace the convoy route and reset its prepared navigation state.
 void AAllyConvoyCoordinator::SetConvoyRoute(const TArray<FVector>& Points)
 {
     if (!HasAuthority()) return;
+
     for (FAllyConvoyMemberState& Member : Members) ReleaseControl(Member);
     RoutePoints = Points;
     bRouteReady = false;
@@ -101,6 +118,8 @@ void AAllyConvoyCoordinator::SetConvoyRoute(const TArray<FVector>& Points)
     NextBootstrapTime = 0.0;
 }
 
+
+// Read, clean, and measure the shared convoy route.
 bool AAllyConvoyCoordinator::PrepareRoute()
 {
     if (RoutePoints.Num() < 2)
@@ -112,6 +131,7 @@ bool AAllyConvoyCoordinator::PrepareRoute()
             {
                 // Reuse the route prepared by BP_AllyAIController.OnPossess.
                 if (!AllyVehicleBridge::ReadRoute(Vehicle->GetController(), RoutePoints)) return false;
+
                 break;
             }
         }
@@ -120,9 +140,11 @@ bool AAllyConvoyCoordinator::PrepareRoute()
     for (const FVector& Point : RoutePoints)
     {
         if (Point.ContainsNaN()) return false;
+
         if (Clean.IsEmpty() || FVector::Dist2D(Point, Clean.Last()) > 1.0) Clean.Add(Point);
     }
     if (Clean.Num() < 2) return false;
+
     RoutePoints = MoveTemp(Clean);
     RouteDistances = {0.0};
     for (int32 Index = 1; Index < RoutePoints.Num(); ++Index)
@@ -130,6 +152,7 @@ bool AAllyConvoyCoordinator::PrepareRoute()
         RouteDistances.Add(RouteDistances.Last() + FVector::Dist2D(RoutePoints[Index - 1], RoutePoints[Index]));
     }
     if (RouteDistances.Last() < 1.0) return false;
+
     bRouteReady = true;
     for (FAllyConvoyMemberState& Member : Members)
     {
@@ -142,13 +165,19 @@ bool AAllyConvoyCoordinator::PrepareRoute()
     return true;
 }
 
+
+// Pause the vehicle controller and hand driving commands to the convoy.
+// The original controller tick and speed limit are saved for later restoration.
 bool AAllyConvoyCoordinator::TakeControl(FAllyConvoyMemberState& Member)
 {
     APawn* Vehicle = Member.Vehicle.Get();
     if (!Alive(Vehicle) || Vehicle->IsPlayerControlled()) return false;
+
     AController* Controller = Vehicle->GetController();
     if (!Controller) return false;
+
     if (Vehicle->ActorHasTag(TEXT("AllyConvoyControlled"))) return false;
+
     Member.OriginalMaxSpeed = AllyVehicleBridge::GetSpeedLimit(Vehicle);
     if (!FMath::IsFinite(Member.OriginalMaxSpeed) || Member.OriginalMaxSpeed <= 0.0
         || !AllyVehicleBridge::Drive(Vehicle, 0.0, 0.0, true))
@@ -175,6 +204,7 @@ bool AAllyConvoyCoordinator::TakeControl(FAllyConvoyMemberState& Member)
         }
     }
     Controller->SetActorTickEnabled(false);
+
     // The native coordinator supplies commands before the existing Blueprint track-force Tick.
     Vehicle->PrimaryActorTick.AddPrerequisite(this, PrimaryActorTick);
     Vehicle->Tags.AddUnique(TEXT("AllyConvoyControlled"));
@@ -182,9 +212,13 @@ bool AAllyConvoyCoordinator::TakeControl(FAllyConvoyMemberState& Member)
     return true;
 }
 
+
+// Restore the original controller, speed limit, and driving ownership.
+// Previously saved controller and driving settings are restored.
 void AAllyConvoyCoordinator::ReleaseControl(FAllyConvoyMemberState& Member)
 {
     if (!Member.bControlled) return;
+
     APawn* Vehicle = Member.Vehicle.Get();
     if (IsValid(Vehicle))
     {
@@ -211,10 +245,14 @@ void AAllyConvoyCoordinator::ReleaseControl(FAllyConvoyMemberState& Member)
     Member.bPausedBrain = false;
 }
 
+
+// Project a convoy member onto the route and update its progress.
+// After initialization, projected route progress is prevented from moving backward.
 void AAllyConvoyCoordinator::UpdateProgress(FAllyConvoyMemberState& Member, bool bInitial)
 {
     const APawn* Vehicle = Member.Vehicle.Get();
     if (!Vehicle || RoutePoints.Num() < 2) return;
+
     const FVector Position = Vehicle->GetActorLocation();
     double BestDistance = TNumericLimits<double>::Max();
     double BestProgress = Member.Progress;
@@ -240,6 +278,8 @@ void AAllyConvoyCoordinator::UpdateProgress(FAllyConvoyMemberState& Member, bool
     Member.RouteSegment = BestSegment;
 }
 
+
+// Interpolate the world position at a requested route distance.
 FVector AAllyConvoyCoordinator::RoutePosition(double Distance) const
 {
     Distance = FMath::Clamp(Distance, 0.0, RouteDistances.Last());
@@ -255,16 +295,22 @@ FVector AAllyConvoyCoordinator::RoutePosition(double Distance) const
     return RoutePoints.Last();
 }
 
+
+// Find a complete navigation path that respects the convoy stop line.
 bool AAllyConvoyCoordinator::BuildPath(FAllyConvoyMemberState& Member, double GoalProgress, double MaximumProgress)
 {
     APawn* Vehicle = Member.Vehicle.Get();
     UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
     if (!Vehicle || !Navigation) return false;
+
     ANavigationData* Data = Navigation->GetDefaultNavDataInstance(FNavigationSystem::DontCreate);
     if (!Data) return false;
+
     FNavLocation Start;
     if (!Navigation->ProjectPointToNavigation(Vehicle->GetActorLocation(), Start, FVector(150.0, 150.0, 1000.0), Data)) return false;
+
     Member.PathHeight = Vehicle->GetActorLocation().Z - Start.Location.Z;
+
     // A goal can be inside a fresh wreck. Search ahead within the predecessor's stop line.
     for (int32 Attempt = 0; Attempt < 8; ++Attempt)
     {
@@ -286,14 +332,20 @@ bool AAllyConvoyCoordinator::BuildPath(FAllyConvoyMemberState& Member, double Go
     return false;
 }
 
+
+// Compute braking, steering, and speed commands for a convoy member.
+// Spacing, navigation and obstacle checks are combined before sending drive commands.
 void AAllyConvoyCoordinator::DriveMember(FAllyConvoyMemberState& Member, const FAllyConvoyMemberState* Front, double Now)
 {
     APawn* Vehicle = Member.Vehicle.Get();
     if (!Alive(Vehicle)) return;
+
     const auto Brake = [Vehicle]() { AllyVehicleBridge::Drive(Vehicle, 0.0, 0.0, true); };
     const APawn* FrontVehicle = Front ? Front->Vehicle.Get() : nullptr;
     const double Spacing = FrontVehicle
         ? FMath::Max(CenterSpacing, HalfSize(Vehicle).Size2D() + HalfSize(FrontVehicle).Size2D() + 150.0) : 0.0;
+
+    // Keep a safe gap behind the vehicle ahead.
     const double MaximumProgress = Front ? AllyConvoyRules::AllowedProgress(Front->Progress, Spacing) : RouteDistances.Last();
     const double Available = MaximumProgress - Member.Progress;
     const double Speed = Vehicle->GetVelocity().Size2D();
@@ -319,6 +371,8 @@ void AAllyConvoyCoordinator::DriveMember(FAllyConvoyMemberState& Member, const F
     {
         ++Member.PathIndex;
     }
+
+    // Follow the current navigation path.
     FVector Goal = Member.Path[Member.PathIndex];
     Goal.Z += Member.PathHeight;
     FVector Direction = (Goal - Vehicle->GetActorLocation()).GetSafeNormal2D();
@@ -353,6 +407,8 @@ void AAllyConvoyCoordinator::DriveMember(FAllyConvoyMemberState& Member, const F
         SpeedLimit = FMath::Min(SpeedLimit, FrontSpeed + FMath::Max(0.0, Available - StopBuffer) * 0.5);
     }
     SpeedLimit = FMath::Min(SpeedLimit, FMath::Max(20.0, Available * 0.75));
+
+    // Apply the final speed and steering commands.
     AllyVehicleBridge::SetSpeedLimit(Vehicle, FMath::Max(10.0, SpeedLimit));
     AllyVehicleBridge::Drive(Vehicle, bTurning ? 0.0 : 1.0, Steering, false);
     if (bShowDebug)
@@ -367,14 +423,18 @@ void AAllyConvoyCoordinator::DriveMember(FAllyConvoyMemberState& Member, const F
     }
 }
 
+
+// Update movement and gameplay state for the current frame.
 void AAllyConvoyCoordinator::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!HasAuthority() || Members.IsEmpty()) return;
+
     const double Now = GetWorld()->GetTimeSeconds();
     if (!bRouteReady)
     {
         if (Now < NextBootstrapTime) return;
+
         NextBootstrapTime = Now + 0.5;
         if (!PrepareRoute())
         {
@@ -409,19 +469,25 @@ void AAllyConvoyCoordinator::Tick(float DeltaSeconds)
     }
 }
 
+
+// Find the living convoy vehicle immediately ahead.
 APawn* AAllyConvoyCoordinator::GetPrecedingVehicle(APawn* Vehicle) const
 {
     APawn* Previous = nullptr;
     for (const FAllyConvoyMemberState& Member : Members)
     {
         if (Member.Vehicle.Get() == Vehicle) return Previous;
+
         if (Alive(Member.Vehicle.Get())) Previous = Member.Vehicle.Get();
     }
     return nullptr;
 }
 
+
+// Clear timers, bindings and temporary state when play ends.
 void AAllyConvoyCoordinator::EndPlay(const EEndPlayReason::Type Reason)
 {
     for (FAllyConvoyMemberState& Member : Members) ReleaseControl(Member);
     Super::EndPlay(Reason);
 }
+

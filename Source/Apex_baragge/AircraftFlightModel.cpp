@@ -3,17 +3,25 @@
 
 namespace AirModel
 {
+    // Validate a scalar and enforce a positive lower bound.
     double Positive(double V, double Fallback, double Min = 0.001)
     {
         return FMath::IsFinite(V) ? FMath::Max(V, Min) : Fallback;
     }
+
+
+    // Clamp the three vector components to their permitted magnitudes.
     FVector Limit(const FVector& V, const FVector& Max)
     {
         return FVector(FMath::Clamp(V.X, -Max.X, Max.X),
             FMath::Clamp(V.Y, -Max.Y, Max.Y), FMath::Clamp(V.Z, -Max.Z, Max.Z));
     }
+
+
 }
 
+// Compute the lift coefficient, including the post-stall blend.
+// Beyond stall, the linear lift curve blends into a separated-flow approximation.
 double FAircraftFlightModel::LiftCoefficient(double Alpha, const FAircraftFlightSettings& S)
 {
     const double Stall = FMath::DegreesToRadians(FMath::Clamp(S.StallAngleDegrees, 5.0, 35.0));
@@ -26,15 +34,20 @@ double FAircraftFlightModel::LiftCoefficient(double Alpha, const FAircraftFlight
     return FMath::Lerp(FMath::Clamp(Linear, -1.6, 1.6), 1.1 * FMath::Sin(2.0 * Alpha), Blend);
 }
 
+
+// Advance the aircraft flight simulation by one time step.
+// Forces and velocities use SI units; world positions remain in centimeters.
 bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSettings& S,
 
     const FVector& TargetCm, double MinimumAltitudeCm, double GravityMps2, double Dt)
 {
 
+    // Validate the simulation state.
     if (!FMath::IsFinite(Dt) || Dt <= 0.0 || Dt > 0.05 || TargetCm.ContainsNaN()
         || X.PositionCm.ContainsNaN() || X.VelocityMps.ContainsNaN()
         || X.AngularVelocityBody.ContainsNaN() || X.Orientation.ContainsNaN()) return false;
 
+    // Airframe values and aerodynamic forces.
     const double Mass = AirModel::Positive(S.MassKg, 10000.0, 1.0);
 
     const double Area = AirModel::Positive(S.WingAreaM2, 50.0, 0.1);
@@ -83,7 +96,7 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
     const FVector SideForce = -SideDirection * (Q * Area * 0.6 * FMath::Sin(Beta));
 
 
-
+    // Guidance and the requested flight attitude.
     const FVector ToGoal = TargetCm - X.PositionCm;
 
     const double DesiredYaw = FMath::RadiansToDegrees(FMath::Atan2(ToGoal.Y, ToGoal.X));
@@ -146,6 +159,7 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
         ? FMath::Atan2(X.VelocityMps.Z, FMath::Max(HorizontalSpeed, 10.0))
         : FMath::Asin(FMath::Clamp(Climb / FMath::Max(Speed, 10.0), -0.5, 0.5));
 
+    // Estimate the lift needed to support the requested bank and vertical motion.
     const double RequiredCl = Mass * LiftAcceleration / FMath::Max(Q * Area * FMath::Cos(Bank), 1.0);
 
     const double TrimAlpha = FMath::Clamp((RequiredCl - S.LiftAtZeroAlpha)
@@ -198,6 +212,7 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
         FMath::DegreesToRadians(AirModel::Positive(S.MaxRollRateDegrees, 45.0, 1.0)),
         FMath::DegreesToRadians(AirModel::Positive(S.MaxPitchRateDegrees, 20.0, 1.0)), bAssistCourse ? 0.55 : 0.4));
 
+    // Control moments and angular acceleration.
     const FVector Inertia(FMath::Max(S.InertiaKgM2.X, 1.0),
         FMath::Max(S.InertiaKgM2.Y, 1.0), FMath::Max(S.InertiaKgM2.Z, 1.0));
 
@@ -219,6 +234,7 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
     const FVector AngularAcceleration = (ControlMoment + AeroDamping
         - FVector::CrossProduct(X.AngularVelocityBody, AngularMomentum)) / Inertia;
 
+    // Throttle and speed braking aim for the current cruise or turn-speed target.
     const double ThrustMax = AirModel::Positive(S.MaxThrustNewtons, 80000.0, 0.0);
 
     const double Cruise = AirModel::Positive(S.CruiseSpeedMps, 140.0, 10.0);
@@ -252,6 +268,8 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
         Acceleration.Z += FMath::Clamp(DesiredVerticalAcceleration - Acceleration.Z,
             -MaxAltitudeAssistG * G, MaxAltitudeAssistG * G);
     }
+
+    // Integrate motion using the fixed time step.
     X.VelocityMps += Acceleration * Dt;
     if (S.SpeedLimitMps > 0.0) X.VelocityMps = X.VelocityMps.GetClampedToMaxSize(S.SpeedLimitMps);
     X.PositionCm += X.VelocityMps * (Dt * 100.0);
@@ -270,4 +288,5 @@ bool FAircraftFlightModel::Step(FAircraftFlightState& X, const FAircraftFlightSe
     return !X.PositionCm.ContainsNaN() && !X.VelocityMps.ContainsNaN()
         && !X.Orientation.ContainsNaN() && !X.AngularVelocityBody.ContainsNaN();
 }
+
 

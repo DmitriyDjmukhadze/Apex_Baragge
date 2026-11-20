@@ -13,6 +13,7 @@ namespace
         TEXT("Draw and log flight diagnostics for enemy missiles spawned while enabled."));
 }
 
+// Create the components and set the initial defaults.
 AEnemyAircraftMissile::AEnemyAircraftMissile()
 {
     bReplicates = true;
@@ -47,6 +48,8 @@ AEnemyAircraftMissile::AEnemyAircraftMissile()
     ProjectileMovement->bAutoActivate = false;
 }
 
+
+// Set the missile target and whether it depends on its launcher.
 void AEnemyAircraftMissile::ConfigureLaunch(AActor* Target, bool bInRequiresLauncher)
 {
     bRequiresLauncher = bInRequiresLauncher;
@@ -57,10 +60,13 @@ void AEnemyAircraftMissile::ConfigureLaunch(AActor* Target, bool bInRequiresLaun
     }
 }
 
+
+// Set up the component or actor when play begins.
 void AEnemyAircraftMissile::BeginPlay()
 {
     Super::BeginPlay();
     if (!HasAuthority()) return;
+
     if (AActor* Launcher = GetOwner())
     {
         Collision->IgnoreActorWhenMoving(Launcher, true);
@@ -88,6 +94,8 @@ void AEnemyAircraftMissile::BeginPlay()
     }
 }
 
+
+// Clear timers, bindings and temporary state when play ends.
 void AEnemyAircraftMissile::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     if (FlightDebugTimer.IsValid())
@@ -105,6 +113,8 @@ void AEnemyAircraftMissile::EndPlay(const EEndPlayReason::Type EndPlayReason)
     Super::EndPlay(EndPlayReason);
 }
 
+
+// Draw the missile trail and report changes in target tracking.
 void AEnemyAircraftMissile::DrawFlightDebug()
 {
     const bool bTracking = ProjectileMovement->bIsHomingProjectile
@@ -123,6 +133,8 @@ void AEnemyAircraftMissile::DrawFlightDebug()
     }
 }
 
+
+// Release homing and preserve a flight direction toward the last target location.
 void AEnemyAircraftMissile::HandleLauncherDestroyed(AActor*)
 {
     if (!HasAuthority() || IsActorBeingDestroyed()) return;
@@ -142,9 +154,13 @@ void AEnemyAircraftMissile::HandleLauncherDestroyed(AActor*)
     ProjectileMovement->bIsHomingProjectile = false;
 }
 
+
+// Report a blocking missile impact and destroy the missile actor.
 void AEnemyAircraftMissile::HandleProjectileStop(const FHitResult& Hit)
 {
     if (!HasAuthority() || IsActorBeingDestroyed()) return;
+
     if (Hit.bBlockingHit) OnMissileImpact(Hit);
     Destroy();
 }
+

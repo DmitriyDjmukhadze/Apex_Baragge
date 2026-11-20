@@ -15,14 +15,18 @@ namespace VehicleNavigation
     const FVector ProjectionExtent(75.0, 75.0, 500.0);
     const FLinearColor DebugPathColor(0.0f, 0.5f, 1.0f, 1.0f);
 
+    // Reject vector coordinates containing infinities or invalid numeric values.
     bool IsFinitePoint(const FVector& Point)
     {
         return FMath::IsFinite(Point.X)
             && FMath::IsFinite(Point.Y)
             && FMath::IsFinite(Point.Z);
     }
+
+
 }
 
+// Find a usable path to an upcoming route point.
 FVehicleNavigationPlan
 UVehicleNavigationLibrary::RebuildVehicleNavigationPath(
     const UObject* WorldContextObject,
@@ -107,6 +111,7 @@ UVehicleNavigationLibrary::RebuildVehicleNavigationPath(
         return Result;
     }
 
+    // Limit the candidate search to valid upcoming route points.
     const int32 SafeLookAhead = FMath::Clamp(
         SearchAhead,
         0,

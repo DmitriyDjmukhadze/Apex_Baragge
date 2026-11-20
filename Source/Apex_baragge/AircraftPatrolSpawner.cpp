@@ -10,10 +10,13 @@
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
+// Create the components and set the initial defaults.
 AAircraftPatrolSpawner::AAircraftPatrolSpawner()
 {
     PrimaryActorTick.bCanEverTick = false;
     bReplicates = true;
+
+    // Spawn and return markers.
     SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
     SetRootComponent(SceneRoot);
     SpawnPoint = CreateDefaultSubobject<UArrowComponent>(TEXT("SpawnPoint"));
@@ -29,22 +32,32 @@ AAircraftPatrolSpawner::AAircraftPatrolSpawner()
     DespawnPoint->ArrowColor = FColor::Red;
 }
 
+
+// Set up the component or actor when play begins.
 void AAircraftPatrolSpawner::BeginPlay()
 {
     Super::BeginPlay();
     if (HasAuthority() && bAutoStart) StartCycle();
 }
 
+
+// Enable the repeating aircraft spawn cycle.
+// Repeated calls do not start a second cycle.
 void AAircraftPatrolSpawner::StartCycle()
 {
     if (!HasAuthority() || bCycleRunning) return;
+
     bCycleRunning = true;
     if (!IsValid(ActiveAircraft)) ScheduleSpawn(InitialDelaySeconds);
 }
 
+
+// Stop spawning and optionally remove the currently active aircraft.
+// Pending spawn timers are cancelled; removing the active aircraft is optional.
 void AAircraftPatrolSpawner::StopCycle(bool bRemoveCurrentAircraft)
 {
     if (!HasAuthority()) return;
+
     bCycleRunning = false;
     GetWorldTimerManager().ClearTimer(SpawnTimer);
     if (bRemoveCurrentAircraft && IsValid(ActiveAircraft))
@@ -56,9 +69,13 @@ void AAircraftPatrolSpawner::StopCycle(bool bRemoveCurrentAircraft)
     }
 }
 
+
+// Set the timer for the next permitted aircraft spawn.
+// A timer is scheduled only while the cycle is enabled and no aircraft is active.
 void AAircraftPatrolSpawner::ScheduleSpawn(double Delay)
 {
     if (!bCycleRunning || !HasAuthority() || IsValid(ActiveAircraft)) return;
+
     GetWorldTimerManager().ClearTimer(SpawnTimer);
     const double SafeDelay = FMath::IsFinite(Delay) ? FMath::Max(Delay, 0.0) : 5.0;
     if (SafeDelay <= 0.0) SpawnAircraft();
@@ -66,9 +83,13 @@ void AAircraftPatrolSpawner::ScheduleSpawn(double Delay)
         &AAircraftPatrolSpawner::SpawnAircraft, static_cast<float>(SafeDelay), false);
 }
 
+
+// Validate spawn markers, create an aircraft, and configure its mission.
+// Mission markers and patrol bounds are assigned before deferred construction finishes.
 void AAircraftPatrolSpawner::SpawnAircraft()
 {
     if (!HasAuthority() || !bCycleRunning || IsValid(ActiveAircraft)) return;
+
     if (!AircraftClass)
     {
         UE_LOG(LogTemp, Warning, TEXT("AircraftPatrolSpawner %s: select Aircraft Class in Details."), *GetName());
@@ -87,6 +108,8 @@ void AAircraftPatrolSpawner::SpawnAircraft()
     const UBoxComponent* ExitBox = IsValid(ExitTrigger)
         ? Cast<UBoxComponent>(ExitTrigger->GetCollisionComponent())
         : nullptr;
+
+    // The mission needs a valid patrol box before an aircraft can be created.
     const UBoxComponent* Zone = IsValid(PatrolZone)
         ? Cast<UBoxComponent>(PatrolZone->GetCollisionComponent())
         : nullptr;
@@ -103,6 +126,8 @@ void AAircraftPatrolSpawner::SpawnAircraft()
         ScheduleSpawn(FMath::Max(FailedSpawnRetrySeconds, 1.0));
         return;
     }
+
+    // Create the aircraft before finishing its construction.
     auto* Plane = GetWorld()->SpawnActorDeferred<AAutonomousAircraft>(AircraftClass, Transform,
         this, nullptr, ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
     if (!IsValid(Plane)) { ScheduleSpawn(FMath::Max(FailedSpawnRetrySeconds, 1.0)); return; }
@@ -136,6 +161,7 @@ void AAircraftPatrolSpawner::SpawnAircraft()
             *GetActorNameOrLabel(), *Plane->GetName(), *ExitName, *ExitPosition.ToCompactString(),
             ExitApproachPoints.Num(), IsValid(ExitBox) ? 1 : 0);
     }
+
     // Preserve oriented/scaled patrol bounds, but keep aircraft physical root at scale 1.
     const UBoxComponent* ReentryBox = IsValid(F18ReentryZone)
         ? Cast<UBoxComponent>(F18ReentryZone->GetCollisionComponent()) : nullptr;
@@ -150,13 +176,18 @@ void AAircraftPatrolSpawner::SpawnAircraft()
     }
 }
 
+
+// Clear the active aircraft and schedule the next spawn.
 void AAircraftPatrolSpawner::OnAircraftDestroyed(AActor* DestroyedActor)
 {
     if (ActiveAircraft != DestroyedActor) return;
+
     ActiveAircraft = nullptr;
     if (bCycleRunning && HasAuthority()) ScheduleSpawn(FMath::Max(RespawnDelaySeconds, 1.0));
 }
 
+
+// Clear timers, bindings and temporary state when play ends.
 void AAircraftPatrolSpawner::EndPlay(const EEndPlayReason::Type Reason)
 {
     bCycleRunning = false;
@@ -169,3 +200,4 @@ void AAircraftPatrolSpawner::EndPlay(const EEndPlayReason::Type Reason)
     }
     Super::EndPlay(Reason);
 }
+

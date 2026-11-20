@@ -13,6 +13,7 @@
 #include "NiagaraFunctionLibrary.h"
 #include "TimerManager.h"
 
+// Create the components and set the initial defaults.
 UAllyVehicleDestructionComponent::UAllyVehicleDestructionComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
@@ -21,11 +22,14 @@ UAllyVehicleDestructionComponent::UAllyVehicleDestructionComponent()
     ExplosionTransform.SetLocation(FVector(0.0, 0.0, 50.0));
 }
 
+
+// Set up the component or actor when play begins.
 void UAllyVehicleDestructionComponent::BeginPlay()
 {
     Super::BeginPlay();
     AActor* Owner = GetOwner();
     if (!Owner) return;
+
     if (Owner->HasAuthority())
     {
         Owner->OnActorHit.AddDynamic(this, &UAllyVehicleDestructionComponent::HandleHit);
@@ -38,6 +42,8 @@ void UAllyVehicleDestructionComponent::BeginPlay()
     if (bDestroyed) ApplyWreck(false);
 }
 
+
+// Find the struck vehicle destruction component and dispatch the impact.
 bool UAllyVehicleDestructionComponent::ApplyMissileImpact(AActor* Missile, const FHitResult& Hit)
 {
     AActor* Vehicle = Hit.GetActor();
@@ -46,34 +52,47 @@ bool UAllyVehicleDestructionComponent::ApplyMissileImpact(AActor* Missile, const
     return Component && (Component->DestroyFromMissile(Missile) || Component->RegisterCannonHit(Missile));
 }
 
+
+// Accept configured missile classes and destroy the vehicle once.
 bool UAllyVehicleDestructionComponent::DestroyFromMissile(AActor* Missile)
 {
     AActor* Owner = GetOwner();
     if (!IsValid(Owner) || !Owner->HasAuthority() || bDestroyed || !Missile) return false;
+
     // Collision callbacks can run after the missile's Blueprint has requested DestroyActor.
     if (!IsValid(Missile) && !Missile->IsActorBeingDestroyed()) return false;
+
     const bool bAccepted = MissileClasses.ContainsByPredicate([Missile](const TSubclassOf<AActor>& Type)
     {
         return Type && Missile->IsA(Type);
     });
     if (!bAccepted) return false;
+
     DestroyVehicle();
     return true;
 }
 
+
+// Validate and count a unique cannon projectile from the player.
+// The same projectile cannot be counted twice through collision and damage callbacks.
 bool UAllyVehicleDestructionComponent::RegisterCannonHit(AActor* Projectile)
 {
     AActor* Owner = GetOwner();
     if (!IsValid(Owner) || !Owner->HasAuthority() || bDestroyed || !bCanBeDestroyedByCannon
         || !Projectile || !CannonProjectileClass) return false;
+
     if (!IsValid(Projectile) && !Projectile->IsActorBeingDestroyed()) return false;
+
     if (!Projectile->IsA(CannonProjectileClass)) return false;
+
     const APawn* Shooter = Projectile->GetInstigator();
     if (!Shooter) Shooter = Cast<APawn>(Projectile->GetOwner());
     if (!IsValid(Shooter) || !IsValid(Shooter->GetController())
         || !Shooter->GetController()->IsPlayerController()) return false;
+
     const TWeakObjectPtr<AActor> Key(Projectile);
     if (CountedCannonProjectiles.Contains(Key)) return false;
+
     // A round can report both a collision and damage; count that round once.
     CountedCannonProjectiles.Add(Key);
     ++CannonHitsTaken;
@@ -81,47 +100,65 @@ bool UAllyVehicleDestructionComponent::RegisterCannonHit(AActor* Projectile)
     return true;
 }
 
+
+// Replicate destruction state and trigger wreck effects and notifications.
 void UAllyVehicleDestructionComponent::DestroyVehicle()
 {
     AActor* Owner = GetOwner();
     if (!IsValid(Owner) || !Owner->HasAuthority() || bDestroyed) return;
+
     bDestroyed = true;
     DestroyedAt = GetWorld()->GetTimeSeconds();
+
     // Apply the persistent state before broadcasting any user effects or notifying the convoy.
+    // Persistent wreck changes are applied once; temporary effects are tracked separately.
     ApplyWreck(true);
     Owner->ForceNetUpdate();
     MulticastDestroyed(DestroyedAt);
     OnVehicleDestroyed.Broadcast(Owner);
 }
 
+
+// Dispatch a collision to the appropriate vehicle damage handling.
 void UAllyVehicleDestructionComponent::HandleHit(AActor*, AActor* OtherActor, FVector, const FHitResult&)
 {
     if (!DestroyFromMissile(OtherActor)) RegisterCannonHit(OtherActor);
 }
 
+
+// Dispatch positive actor damage to missile or cannon hit handling.
 void UAllyVehicleDestructionComponent::HandleDamage(AActor*, float Damage, const UDamageType*,
     AController*, AActor* DamageCauser)
 {
     if (Damage > 0.0f && !DestroyFromMissile(DamageCauser)) RegisterCannonHit(DamageCauser);
 }
 
+
+// Apply persistent wreck state when destruction is replicated to a client.
 void UAllyVehicleDestructionComponent::OnRep_Destroyed()
 {
     if (bDestroyed) ApplyWreck(false);
 }
 
+
+// Play destruction effects on receiving clients.
 void UAllyVehicleDestructionComponent::MulticastDestroyed_Implementation(double ServerDestructionTime)
 {
     if (GetOwner()->HasAuthority()) return;
+
     DestroyedAt = ServerDestructionTime;
     bDestroyed = true;
     ApplyWreck(true);
 }
 
+
+// Stop movement and apply wreck collision, materials, fire, and explosion effects.
+// Persistent wreck changes are applied once; temporary effects are tracked separately.
 void UAllyVehicleDestructionComponent::ApplyWreck(bool bPlayExplosion)
 {
     AActor* Owner = GetOwner();
     if (!Owner || !Owner->GetRootComponent()) return;
+
     if (!bAppliedWreck)
     {
         bAppliedWreck = true;
@@ -190,6 +227,7 @@ void UAllyVehicleDestructionComponent::ApplyWreck(bool bPlayExplosion)
     const auto SpawnEffect = [Owner](UNiagaraSystem* System, const FTransform& Relative)
     {
         if (!System || Owner->GetNetMode() == NM_DedicatedServer) return static_cast<UNiagaraComponent*>(nullptr);
+
         UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAttached(System,
             Owner->GetRootComponent(), NAME_None, Relative.GetLocation(), Relative.Rotator(),
             EAttachLocation::KeepRelativeOffset, true, true, ENCPoolMethod::None, false);
@@ -216,12 +254,16 @@ void UAllyVehicleDestructionComponent::ApplyWreck(bool bPlayExplosion)
     }
 }
 
+
+// Deactivate and release the temporary fire effect.
 void UAllyVehicleDestructionComponent::StopFire()
 {
     if (IsValid(ActiveFire)) ActiveFire->DestroyComponent();
     ActiveFire = nullptr;
 }
 
+
+// Clear timers, bindings and temporary state when play ends.
 void UAllyVehicleDestructionComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
     GetWorld()->GetTimerManager().ClearTimer(FireTimer);
@@ -235,6 +277,9 @@ void UAllyVehicleDestructionComponent::EndPlay(const EEndPlayReason::Type Reason
     Super::EndPlay(Reason);
 }
 
+
+// Register the fields replicated to clients.
+// Base-class registrations are preserved before component fields are added.
 void UAllyVehicleDestructionComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);

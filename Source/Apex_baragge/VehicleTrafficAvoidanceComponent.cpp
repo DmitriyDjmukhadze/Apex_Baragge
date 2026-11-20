@@ -14,16 +14,21 @@
 
 namespace VehicleTraffic
 {
+    // Validate a scalar and apply its fallback and lower limit.
     double Safe(double Value, double Fallback, double Minimum)
     {
         return FMath::IsFinite(Value) ? FMath::Max(Value, Minimum) : Fallback;
     }
 
+
+    // Check all three position coordinates for finite values.
     bool Finite(const FVector& P)
     {
         return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y) && FMath::IsFinite(P.Z);
     }
 
+
+    // Read collision half extents used for vehicle clearance checks.
     FVector HalfSize(AActor* Vehicle)
     {
         if (const UBoxComponent* Box = Cast<UBoxComponent>(Vehicle->GetRootComponent()))
@@ -40,16 +45,22 @@ namespace VehicleTraffic
         return Extent;
     }
 
+
+    // Identify pawns or movable physics objects that can obstruct vehicle traffic.
     bool IsTrafficActor(AActor* Actor)
     {
         if (!IsValid(Actor)) return false;
+
         if (Actor->IsA<APawn>()) return true;
+
         const UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Actor->GetRootComponent());
         return Root && (Root->IsSimulatingPhysics()
             || (Root->Mobility == EComponentMobility::Movable
                 && Root->GetCollisionObjectType() != ECC_WorldStatic));
     }
 
+
+    // Compute a normalized direction with its vertical component removed.
     FVector FlatDirection(const FVector& From, const FVector& To)
     {
         FVector Direction = To - From;
@@ -57,11 +68,15 @@ namespace VehicleTraffic
         return Direction.GetSafeNormal();
     }
 
+
+    // Convert a horizontal direction to a heading angle in degrees.
     double Yaw(const FVector& Direction)
     {
         return FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X));
     }
 
+
+    // Check intermediate hull orientations for blocking overlaps during a turn.
     bool RotationClear(UWorld* World, AActor* Vehicle, const FVector& Center,
         const FVector& HalfExtent, double FromYaw, double ToYaw)
     {
@@ -78,6 +93,8 @@ namespace VehicleTraffic
         return true;
     }
 
+
+    // Validate length, turning clearance, and swept collision along a detour corridor.
     bool CorridorClear(UWorld* World, AActor* Vehicle, const TArray<FVector>& Points,
         const FVector& HalfExtent, double HeightOffset, double MaxLength, double& Length)
     {
@@ -88,28 +105,37 @@ namespace VehicleTraffic
         for (int32 I = 1; I < Points.Num(); ++I)
         {
             if (!Finite(Points[I - 1]) || !Finite(Points[I])) return false;
+
             const FVector Direction = FlatDirection(Points[I - 1], Points[I]);
             if (Direction.IsNearlyZero()) continue;
             Length += FVector::Dist(Points[I - 1], Points[I]);
             if (Length > MaxLength) return false;
+
             const double SegmentYaw = Yaw(Direction);
             const FVector Start = Points[I - 1] + FVector(0.0, 0.0, HeightOffset);
             const FVector End = Points[I] + FVector(0.0, 0.0, HeightOffset);
             if (!RotationClear(World, Vehicle, Start, HalfExtent, PreviousYaw, SegmentYaw)) return false;
+
             FHitResult Hit;
             if (World->SweepSingleByChannel(Hit, Start, End,
                 FRotator(0.0, SegmentYaw, 0.0).Quaternion(), ECC_Visibility, Shape, Query)) return false;
+
             PreviousYaw = SegmentYaw;
         }
         return Points.Num() >= 2;
     }
+
+
 }
 
+// Create the components and set the initial defaults.
 UVehicleTrafficAvoidanceComponent::UVehicleTrafficAvoidanceComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
 }
 
+
+// Clear observed traffic, detour geometry, timing, and avoidance state.
 void UVehicleTrafficAvoidanceComponent::ResetAvoidance()
 {
     State = EVehicleTrafficState::Clear;
@@ -129,14 +155,19 @@ void UVehicleTrafficAvoidanceComponent::ResetAvoidance()
     TimeToObstacle = -1.0;
 }
 
+
+// Clear timers, bindings and temporary state when play ends.
 void UVehicleTrafficAvoidanceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     ResetAvoidance();
     Super::EndPlay(EndPlayReason);
 }
 
+
+// Track the blocking actor and start the waiting interval.
 void UVehicleTrafficAvoidanceComponent::RecordBlockage(AActor* Blocker, double Now)
 {
+    // Start a fresh waiting interval when the blocking actor changes.
     if (BlockingActor.Get() != Blocker || BlockedSince < 0.0)
     {
         BlockingActor = Blocker;
@@ -145,17 +176,22 @@ void UVehicleTrafficAvoidanceComponent::RecordBlockage(AActor* Blocker, double N
     }
 }
 
+
+// Sweep ahead of the vehicle to find its immediate obstruction.
 bool UVehicleTrafficAvoidanceComponent::Probe(AActor* Vehicle, const FVector& Goal, FHitResult& Hit) const
 {
     UWorld* World = GetWorld();
     if (!World || !VehicleTraffic::Finite(Goal)) return false;
+
     const FVector Start = Vehicle->GetActorLocation();
     const FVector Direction = VehicleTraffic::FlatDirection(Start, Goal);
     const double GoalDistance = FVector::Dist2D(Start, Goal);
     if (Direction.IsNearlyZero() || GoalDistance < 1.0) return false;
+
     const double Distance = FMath::Min(GoalDistance, VehicleTraffic::Safe(LookAheadDistance, 500.0, 100.0));
     FVector End = Start + Direction * Distance;
     const FVector BodyHalf = VehicleTraffic::HalfSize(Vehicle);
+
     // Keep the probe above the navigation surface on sloped segments.
     const double HeightOffset = bDetourActive ? DetourHeightOffset : FMath::Max(BodyHalf.Z, 30.0);
     End.Z = FMath::Lerp(Start.Z, Goal.Z + HeightOffset, Distance / GoalDistance);
@@ -168,6 +204,8 @@ bool UVehicleTrafficAvoidanceComponent::Probe(AActor* Vehicle, const FVector& Go
         FCollisionShape::MakeBox(ShapeHalf), Query);
 }
 
+
+// Sweep upcoming route segments to predict an obstruction before contact.
 bool UVehicleTrafficAvoidanceComponent::ProbeFuture(AActor* Vehicle,
     const TArray<FVector>& RoutePoints, int32 RouteTargetIndex,
     const TArray<FVector>& NavigationPoints, int32 NavigationPointIndex,
@@ -175,6 +213,7 @@ bool UVehicleTrafficAvoidanceComponent::ProbeFuture(AActor* Vehicle,
 {
     UWorld* World = GetWorld();
     if (!World) return false;
+
     const FVector Half = VehicleTraffic::HalfSize(Vehicle);
     const double Margin = VehicleTraffic::Safe(BodyClearance, 25.0, 0.0);
     const FCollisionShape Shape = FCollisionShape::MakeBox(FVector(
@@ -186,9 +225,11 @@ bool UVehicleTrafficAvoidanceComponent::ProbeFuture(AActor* Vehicle,
     auto ScanSegment = [&](const FVector& GroundGoal) -> int32
         {
             if (!VehicleTraffic::Finite(GroundGoal)) return -1;
+
             const FVector Direction = VehicleTraffic::FlatDirection(Start, GroundGoal);
             const double Length = FVector::Dist2D(Start, GroundGoal);
             if (Length < 1.0) return 0;
+
             // The normal driver may still have the point just behind the vehicle for one frame.
             if (Travelled < 1.0 && FVector::DotProduct(Direction, Vehicle->GetActorForwardVector()) < 0.0)
                 return 0;
@@ -209,12 +250,14 @@ bool UVehicleTrafficAvoidanceComponent::ProbeFuture(AActor* Vehicle,
             Start = End;
             return Travelled >= Distance - 1.0 ? -1 : 0;
         };
+
     // Follow the actual remaining navigation path first, including its bends.
     for (int32 I = NavigationPointIndex; NavigationPoints.IsValidIndex(I); ++I)
     {
         const int32 Result = ScanSegment(NavigationPoints[I]);
         if (Result != 0) return Result > 0;
     }
+
     // Dense route samples must not limit sensing to the nearest 150 cm target.
     // A static obstruction terminates this scan; the normal NavMesh planner handles it.
     const int32 Last = RouteTargetIndex + FMath::Min(64, RoutePoints.Num() - 1 - RouteTargetIndex);
@@ -226,6 +269,8 @@ bool UVehicleTrafficAvoidanceComponent::ProbeFuture(AActor* Vehicle,
     return false;
 }
 
+
+// Validate and commit a previously prepared bypass route.
 bool UVehicleTrafficAvoidanceComponent::ActivatePreparedDetour(AActor* Vehicle,
     AActor* Blocker, int32 RouteTargetIndex, double Now)
 {
@@ -233,6 +278,7 @@ bool UVehicleTrafficAvoidanceComponent::ActivatePreparedDetour(AActor* Vehicle,
         || Now - PreparedAt > VehicleTraffic::Safe(PlanRefreshInterval, 0.5, 0.25) + 0.1
         || FVector::Dist2D(Blocker->GetActorLocation(), PreparedBlockerPosition) > 100.0
         || RejoinRouteIndex < RouteTargetIndex || DetourPoints.Num() < 2) return false;
+
     // Validate the entry from the CURRENT pose. Never drive back to the position
     // at which the cached plan was calculated.
     TArray<FVector> Remaining;
@@ -243,6 +289,7 @@ bool UVehicleTrafficAvoidanceComponent::ActivatePreparedDetour(AActor* Vehicle,
         <= VehicleTraffic::Safe(WaypointRadius, 60.0, 20.0)) ++First;
     const FVector Entry = VehicleTraffic::FlatDirection(Vehicle->GetActorLocation(), DetourPoints[First]);
     if (FVector::DotProduct(Entry, Vehicle->GetActorForwardVector()) < 0.25) return false;
+
     for (int32 I = First; I < DetourPoints.Num(); ++I) Remaining.Add(DetourPoints[I]);
     const FVector Half = VehicleTraffic::HalfSize(Vehicle);
     const double Margin = VehicleTraffic::Safe(BodyClearance, 25.0, 0.0);
@@ -250,6 +297,7 @@ bool UVehicleTrafficAvoidanceComponent::ActivatePreparedDetour(AActor* Vehicle,
     if (!VehicleTraffic::CorridorClear(GetWorld(), Vehicle, Remaining,
         FVector(Half.X + Margin, Half.Y + Margin, 15.0), DetourHeightOffset,
         VehicleTraffic::Safe(MaxDetourLength, 6000.0, 100.0), Length)) return false;
+
     DetourPoints = MoveTemp(Remaining);
     DetourPointIndex = 1;
     bDetourActive = true;
@@ -261,12 +309,15 @@ bool UVehicleTrafficAvoidanceComponent::ActivatePreparedDetour(AActor* Vehicle,
     return true;
 }
 
+
+// Produce steering and drive commands for the active detour waypoint.
 FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::DriveDetour(AActor* Vehicle) const
 {
     FVehicleTrafficDecision Decision;
     Decision.bOverrideDrive = true;
     Decision.State = EVehicleTrafficState::Detouring;
     if (!DetourPoints.IsValidIndex(DetourPointIndex)) return Decision;
+
     const FVector Direction = VehicleTraffic::FlatDirection(Vehicle->GetActorLocation(), DetourPoints[DetourPointIndex]);
     const double Angle = FMath::FindDeltaAngleDegrees(Vehicle->GetActorRotation().Yaw, VehicleTraffic::Yaw(Direction));
     const double Limit = bRollingDetour ? 70.0 : VehicleTraffic::Safe(TurnInPlaceAngle, 35.0, 1.0);
@@ -276,6 +327,8 @@ FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::DriveDetour(AActor* V
     return Decision;
 }
 
+
+// Decide which vehicle should wait based on movement and traffic priority.
 bool UVehicleTrafficAvoidanceComponent::ShouldYieldTo(AActor* Vehicle, AActor* Blocker) const
 {
     UVehicleTrafficAvoidanceComponent* Peer = nullptr;
@@ -286,12 +339,18 @@ bool UVehicleTrafficAvoidanceComponent::ShouldYieldTo(AActor* Vehicle, AActor* B
     }
     if (!Peer && IsValid(Blocker)) Peer = Blocker->FindComponentByClass<UVehicleTrafficAvoidanceComponent>();
     if (!Peer || Peer == this || Peer->ObservedVehicle.Get() != Blocker) return false;
+
     if (Peer->bDetourActive) return true;
+
     const bool bMutualBlock = Peer->BlockingActor.Get() == Vehicle;
+
     // Deterministic server-side tie-break: only one of a blocked pair starts a manoeuvre.
     return bMutualBlock && Vehicle->GetUniqueID() > Blocker->GetUniqueID();
 }
 
+
+// Generate and score navigation bypasses around the blocking actor.
+// Candidates must satisfy hull clearance, path length and route-rejoin checks.
 bool UVehicleTrafficAvoidanceComponent::BuildDetour(AActor* Vehicle, AActor* Blocker,
     const TArray<FVector>& RoutePoints, int32 RouteTargetIndex, const FVector& Forward, double RollingSpeed)
 {
@@ -299,11 +358,14 @@ bool UVehicleTrafficAvoidanceComponent::BuildDetour(AActor* Vehicle, AActor* Blo
     UNavigationSystemV1* Nav = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
     ANavigationData* Data = Nav ? Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate) : nullptr;
     if (!Data || !IsValid(Blocker) || !RoutePoints.IsValidIndex(RouteTargetIndex) || Forward.IsNearlyZero()) return false;
+
     const FVector Extent(100.0, 100.0, 500.0);
     FNavLocation NavStart;
     if (!Nav->ProjectPointToNavigation(Vehicle->GetActorLocation(), NavStart, Extent, Data)) return false;
+
     const FVector BodyHalf = VehicleTraffic::HalfSize(Vehicle);
     if (!VehicleTraffic::Finite(BodyHalf) || BodyHalf.X <= 0.0 || BodyHalf.Y <= 0.0) return false;
+
     const double Margin = VehicleTraffic::Safe(BodyClearance, 25.0, 0.0);
     const double Radius = FVector2D(BodyHalf.X + Margin, BodyHalf.Y + Margin).Size();
     const FVector SweepHalf(BodyHalf.X + Margin, BodyHalf.Y + Margin, 15.0);
@@ -317,6 +379,7 @@ bool UVehicleTrafficAvoidanceComponent::BuildDetour(AActor* Vehicle, AActor* Blo
     }
     else Blocker->GetActorBounds(true, BlockCenter, BlockExtent);
     if (!VehicleTraffic::Finite(BlockCenter) || !VehicleTraffic::Finite(BlockExtent)) return false;
+
     const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward).GetSafeNormal();
     const double AlongHalf = FMath::Abs(Forward.X) * BlockExtent.X + FMath::Abs(Forward.Y) * BlockExtent.Y;
     const double SideHalf = FMath::Abs(Right.X) * BlockExtent.X + FMath::Abs(Right.Y) * BlockExtent.Y;
@@ -333,6 +396,7 @@ bool UVehicleTrafficAvoidanceComponent::BuildDetour(AActor* Vehicle, AActor* Blo
     for (int32 GoalIndex = RouteTargetIndex; GoalIndex <= Last && GoalsTried < 4; ++GoalIndex)
     {
         if (!VehicleTraffic::Finite(RoutePoints[GoalIndex])) continue;
+
         // Rejoin beyond the blocked vehicle, not at a point inside its footprint.
         const double RecoveryDistance = FMath::Max(100.0, RollingSpeed * 2.0);
         if (FVector::DotProduct(RoutePoints[GoalIndex] - BlockCenter, Forward) < AlongOffset + RecoveryDistance) continue;
@@ -375,6 +439,7 @@ bool UVehicleTrafficAvoidanceComponent::BuildDetour(AActor* Vehicle, AActor* Blo
         }
     }
     if (BestRejoin == INDEX_NONE) return false;
+
     DetourPoints = MoveTemp(BestPoints);
     DetourPointIndex = 1;
     RejoinRouteIndex = BestRejoin;
@@ -386,15 +451,21 @@ bool UVehicleTrafficAvoidanceComponent::BuildDetour(AActor* Vehicle, AActor* Blo
     return true;
 }
 
+
+// Render the prepared or active traffic avoidance path.
 void UVehicleTrafficAvoidanceComponent::DrawDetour() const
 {
     if (!bShowAvoidancePath || !GetWorld() || (!bDetourActive && !bPreparedDetour)) return;
+
     const FVector Offset(0.0, 0.0, DetourHeightOffset + 15.0);
     for (int32 I = 1; I < DetourPoints.Num(); ++I)
         DrawDebugLine(GetWorld(), DetourPoints[I - 1] + Offset, DetourPoints[I] + Offset,
             bDetourActive ? FColor::Orange : FColor::Yellow, false, 0.0f, 0, 4.0f);
 }
 
+
+// Return a driving decision for the current traffic situation.
+// A bypass may be prepared in advance, then committed as a driving override.
 FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::UpdateTrafficAvoidance(
     AActor* Vehicle, const TArray<FVector>& RoutePoints, int32 RouteTargetIndex,
     const TArray<FVector>& NavigationPoints, int32 NavigationPointIndex,
@@ -424,6 +495,7 @@ FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::UpdateTrafficAvoidanc
     const double Speed = Velocity.Size2D();
     TimeToObstacle = -1.0;
     const double BaseRadius = VehicleTraffic::Safe(WaypointRadius, 60.0, 20.0);
+
     // A rolling vehicle must turn toward the next leg before reaching the exact
     // corner; otherwise its finite turn rate makes it orbit that waypoint.
     const double Radius = bRollingDetour
@@ -438,6 +510,7 @@ FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::UpdateTrafficAvoidanc
             Decision.bOverrideDrive = true;
             Decision.bAdvanceRoute = true;
             Decision.NextRouteTargetIndex = FMath::Max(RouteTargetIndex, RejoinRouteIndex + 1);
+
             // Keep rolling when handing back to a later route point.
             const bool bHasNextPoint = RoutePoints.IsValidIndex(Decision.NextRouteTargetIndex);
             Decision.DriveDirection = bHasNextPoint ? 1.0 : 0.0;
@@ -453,6 +526,7 @@ FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::UpdateTrafficAvoidanc
         ObservedVehicle = Vehicle;
         return Decision;
     }
+
     // Preparation is separate from the active driver. The existing route driver
     // remains in control until a checked bypass is actually committed.
     if (!bDetourActive && Speed > 50.0)
@@ -492,6 +566,7 @@ FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::UpdateTrafficAvoidanc
                     PreparedAt = bPreparedDetour ? Now : -1.0;
                     PreparedBlockerPosition = Blocker->GetActorLocation();
                 }
+
                 // A wide/slow vehicle needs more distance for a rolling lane change
                 // than the nominal two-second trigger. Begin early in that case.
                 FVector BlockOrigin, BlockExtent;
@@ -525,6 +600,7 @@ FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::UpdateTrafficAvoidanc
                 return Decision;
             }
         }
+
         // The player has left the corridor: discard the proposal and continue normally.
         bPreparedDetour = false;
         PreparedAt = -1.0;
@@ -533,6 +609,7 @@ FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::UpdateTrafficAvoidanc
     const FVector Goal = bDetourActive ? DetourPoints[DetourPointIndex] : NavigationPoints[NavigationPointIndex];
     const FVector Direction = VehicleTraffic::FlatDirection(Vehicle->GetActorLocation(), Goal);
     if (Direction.IsNearlyZero()) return Decision;
+
     FHitResult Hit;
     if (Probe(Vehicle, Goal, Hit) && IsValid(Hit.GetActor()))
     {
@@ -569,3 +646,4 @@ FVehicleTrafficDecision UVehicleTrafficAvoidanceComponent::UpdateTrafficAvoidanc
     State = EVehicleTrafficState::Clear;
     return Decision;
 }
+

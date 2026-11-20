@@ -15,11 +15,14 @@ namespace MouseAimCursor
         double Max;
     };
 
+    // Check that every supplied coordinate is a finite number.
     bool IsFinite(const FVector2D& Value)
     {
         return FMath::IsFinite(Value.X) && FMath::IsFinite(Value.Y);
     }
 
+
+    // Calculate cursor limits from canvas size, image size, and the configured movement fraction.
     FAxisBounds MakeBounds(double CanvasSize, double ImageSize, double Fraction)
     {
         const double Center = CanvasSize * 0.5;
@@ -33,6 +36,8 @@ namespace MouseAimCursor
         };
     }
 
+
+    // Keep the cursor position inside its horizontal and vertical bounds.
     FVector2D ClampPosition(const FVector2D& Position,
         const FAxisBounds& X, const FAxisBounds& Y)
     {
@@ -40,8 +45,12 @@ namespace MouseAimCursor
             FMath::Clamp(Position.X, X.Min, X.Max),
             FMath::Clamp(Position.Y, Y.Min, Y.Max));
     }
+
+
 }
 
+// Move and smooth the aiming cursor inside its canvas limits.
+// The mouse delta changes the target first; the visible cursor then follows smoothly.
 bool UMouseAimCursorLibrary::UpdateMouseAimCursor(UImage* CursorImage,
     APlayerController* PlayerController, FVector2D& TargetPosition,
     float DeltaTime, const FMouseAimCursorSettings& Settings)
@@ -59,6 +68,7 @@ bool UMouseAimCursorLibrary::UpdateMouseAimCursor(UImage* CursorImage,
         return false;
     }
 
+    // Validate the canvas and cursor geometry.
     const FVector2D CanvasSize = Parent->GetCachedGeometry().GetLocalSize();
     const FVector2D ImageSize = CanvasSlot->GetSize();
     const FVector2D CurrentPosition = CanvasSlot->GetPosition();
@@ -103,6 +113,8 @@ bool UMouseAimCursorLibrary::UpdateMouseAimCursor(UImage* CursorImage,
     {
         return false;
     }
+
+    // Keep the cursor in bounds and smooth its movement.
     const FVector2D NewTarget = MouseAimCursor::ClampPosition(UnclampedTarget, X, Y);
     const FVector2D SmoothedPosition = FMath::Vector2DInterpTo(
         CurrentPosition, NewTarget, DeltaTime, FMath::Max(Settings.InterpSpeed, 0.0f));
@@ -112,3 +124,4 @@ bool UMouseAimCursorLibrary::UpdateMouseAimCursor(UImage* CursorImage,
     CanvasSlot->SetPosition(NewPosition);
     return true;
 }
+

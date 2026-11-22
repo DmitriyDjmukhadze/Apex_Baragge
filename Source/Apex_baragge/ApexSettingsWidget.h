@@ -4,6 +4,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Framework/Commands/InputChord.h"
 #include "ApexSettingsSubsystem.h"
+#include "Containers/Ticker.h"
 #include "ApexSettingsWidget.generated.h"
 
 class UTextBlock;
@@ -67,9 +68,13 @@ class APEX_BARAGGE_API UApexSettingsWidget : public UUserWidget
     GENERATED_BODY()
 public:
 
-    // Main menu shown when leaving settings.
+    // Fallback destination when settings were opened without a pause menu.
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Settings")
     TSubclassOf<UUserWidget> MainMenuClass;
+
+    // Открывает существующие настройки и запоминает конкретное меню паузы для возврата.
+    UFUNCTION(BlueprintCallable, Category="Settings", meta=(DisplayName="Open Settings From Pause", DefaultToSelf="PauseMenu"))
+    static UApexSettingsWidget* OpenFromPause(UUserWidget* PauseMenu, TSubclassOf<UApexSettingsWidget> SettingsClass);
 
     // Validate a new key before updating the draft binding and its row.
     void ChangeBinding(int32 Index, FKey NewKey);
@@ -85,13 +90,17 @@ protected:
     // Revert unconfirmed display changes and clear the confirmation timer.
     virtual void NativeDestruct() override;
 
-    // Return to the main menu when Escape is pressed.
+    // Escape returns to the pause menu that opened settings, or to the main menu.
     virtual FReply NativeOnKeyDown(const FGeometry&, const FKeyEvent&) override;
 
 private:
 
     friend class UApexSettingsInstallLibrary;
     friend class FApexSettingsMenuTest;
+    friend class FApexPausedSettingsTest;
+    void StartConfirmationTimer();
+    UPROPERTY(Transient)
+    TObjectPtr<UUserWidget> ReturnMenu;
 
     // Settings data and page controls.
     UPROPERTY(Transient)
@@ -160,7 +169,7 @@ private:
     bool bPendingVideo = false;
     int32 ConfirmationSeconds = 15;
     // Drive the confirmation countdown and cancel it when the menu closes.
-    FTimerHandle ConfirmationTimer;
+    FTSTicker::FDelegateHandle ConfirmationTimer;
 
     // Create the controls, display and audio pages with the confirmation panel.
     void BuildScreen();

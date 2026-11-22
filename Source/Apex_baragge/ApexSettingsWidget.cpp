@@ -553,7 +553,7 @@ void UApexSettingsWidget::ApplyClicked()
         GUS->SetFullscreenMode(static_cast<EWindowMode::Type>(Mode));
         GUS->ApplyResolutionSettings(false);
         // Automatically restore the previous mode if the player cannot confirm the new one.
-        GetWorld()->GetTimerManager().SetTimer(ConfirmationTimer, this, &ThisClass::ConfirmationTick, 1.f, true);
+        StartConfirmationTimer();
         KeepButton->SetKeyboardFocus();
     }
     else
@@ -594,7 +594,8 @@ void UApexSettingsWidget::KeepClicked()
         RevertClicked();
         return;
     }
-    GetWorld()->GetTimerManager().ClearTimer(ConfirmationTimer);
+    FTSTicker::GetCoreTicker().RemoveTicker(ConfirmationTimer);
+    ConfirmationTimer.Reset();
     bPendingVideo = false;
     Confirmation->SetVisibility(ESlateVisibility::Collapsed);
     MainControls->SetIsEnabled(true);
@@ -606,7 +607,8 @@ void UApexSettingsWidget::KeepClicked()
 void UApexSettingsWidget::RevertClicked()
 {
     if (!bPendingVideo) return;
-    GetWorld()->GetTimerManager().ClearTimer(ConfirmationTimer);
+    FTSTicker::GetCoreTicker().RemoveTicker(ConfirmationTimer);
+    ConfirmationTimer.Reset();
     auto* GUS = GEngine->GetGameUserSettings();
     GUS->SetScreenResolution(PreviousResolution);
     GUS->SetFullscreenMode(static_cast<EWindowMode::Type>(PreviousWindowMode));
@@ -621,6 +623,18 @@ void UApexSettingsWidget::RevertClicked()
     SetKeyboardFocus();
 }
 
+
+// CoreTicker использует время приложения и продолжает работать при паузе мира.
+void UApexSettingsWidget::StartConfirmationTimer()
+{
+    FTSTicker::GetCoreTicker().RemoveTicker(ConfirmationTimer);
+    ConfirmationTimer=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this,[this](float)
+    {
+        if (!bPendingVideo) return false;
+        ConfirmationTick();
+        return bPendingVideo;
+    }),1.f);
+}
 
 // Update the countdown and revert display changes when time runs out.
 void UApexSettingsWidget::ConfirmationTick()
@@ -662,12 +676,45 @@ void UApexSettingsWidget::ResetClicked()
 }
 
 
-// Resolve pending display changes or open the main menu.
+// Из Blueprint паузы достаточно вызвать этот узел с Self и классом WBP_Settings3.
+UApexSettingsWidget* UApexSettingsWidget::OpenFromPause(UUserWidget* PauseMenu,TSubclassOf<UApexSettingsWidget> SettingsClass)
+{
+    if (!IsValid(PauseMenu) || !SettingsClass) return nullptr;
+    APlayerController* PC=PauseMenu->GetOwningPlayer();
+    if (!PC) return nullptr;
+    auto* Screen=CreateWidget<UApexSettingsWidget>(PC,SettingsClass);
+    if (!Screen) return nullptr;
+    Screen->ReturnMenu=PauseMenu;
+    Screen->AddToViewport(200);
+    if (!Screen->IsInViewport()) return nullptr;
+    PauseMenu->SetVisibility(ESlateVisibility::Collapsed);
+    PC->FlushPressedKeys();
+    return Screen;
+}
+
+// Resolve pending display changes, then return to the originating menu.
 void UApexSettingsWidget::BackClicked()
 {
     if (bPendingVideo)
     {
         RevertClicked();
+        return;
+    }
+    if (IsValid(ReturnMenu) && ReturnMenu->GetWorld()==GetWorld())
+    {
+        // Возвращаем тот же экземпляр паузы. Игра остаётся на паузе до Resume.
+        UUserWidget* Menu=ReturnMenu;
+        ReturnMenu=nullptr;
+        if (!Menu->IsInViewport()) Menu->AddToViewport(100);
+        Menu->SetVisibility(ESlateVisibility::Visible);
+        Menu->SetIsFocusable(true);
+        if (auto* PC=GetOwningPlayer())
+        {
+            PC->bShowMouseCursor=true;
+            PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Menu->TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+            PC->FlushPressedKeys();
+        }
+        RemoveFromParent();
         return;
     }
     if (!MainMenuClass)
@@ -687,7 +734,7 @@ void UApexSettingsWidget::BackClicked()
 }
 
 
-// Return to the main menu when Escape is pressed.
+// Escape returns to the menu that opened settings.
 FReply UApexSettingsWidget::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
     if (Event.GetKey() == EKeys::Escape)
@@ -704,6 +751,7 @@ void UApexSettingsWidget::NativeDestruct()
 {
     // Closing the widget must not leave an unconfirmed display mode active.
     if (bPendingVideo) RevertClicked();
-    if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(ConfirmationTimer);
+    FTSTicker::GetCoreTicker().RemoveTicker(ConfirmationTimer);
+    ConfirmationTimer.Reset();
     Super::NativeDestruct();
 }

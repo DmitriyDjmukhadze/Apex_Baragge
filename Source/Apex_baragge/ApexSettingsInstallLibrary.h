@@ -14,6 +14,11 @@ class APEX_BARAGGE_API UApexSettingsInstallLibrary : public UBlueprintFunctionLi
 {
     GENERATED_BODY()
 public:
+    UFUNCTION(BlueprintCallable, meta=(DevelopmentOnly))
+    static bool BuildPauseEscape(UBlueprint* Blueprint);
+
+    UFUNCTION(BlueprintCallable, meta=(DevelopmentOnly))
+    static FString InspectPauseEscape(UBlueprint* Blueprint);
 
     // Describe the widget hierarchy and canvas layout for editor inspection.
     UFUNCTION(BlueprintCallable, meta = (DevelopmentOnly))

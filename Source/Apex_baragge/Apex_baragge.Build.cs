@@ -9,7 +9,7 @@ public class Apex_baragge : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.Add("MoviePlayer");
         PublicDependencyModuleNames.AddRange(new[] { "EnhancedInput", "UMG", "RenderCore", "Slate", "SlateCore" });
-        if (Target.bBuildEditor) PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "UMGEditor", "AssetRegistry" });
+        if (Target.bBuildEditor) PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "UMGEditor", "AssetRegistry", "BlueprintGraph" });
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
 

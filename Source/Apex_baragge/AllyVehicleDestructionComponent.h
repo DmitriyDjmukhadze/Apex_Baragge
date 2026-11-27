@@ -67,6 +67,11 @@ public:
     UPROPERTY(ReplicatedUsing = OnRep_Destroyed, VisibleAnywhere, BlueprintReadOnly, Category = "Destruction")
     bool bDestroyed = false;
 
+    // Read this in OnVehicleDestroyed to distinguish a player kill from an enemy kill.
+    // Only the fatal projectile determines responsibility; earlier hits do not count.
+    UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Destruction")
+    bool bDestroyedByPlayer = false;
+
     UPROPERTY(BlueprintAssignable, Category = "Destruction")
     FAllyVehicleDestroyed OnVehicleDestroyed;
 
@@ -133,7 +138,7 @@ private:
     void ApplyWreck(bool bPlayExplosion);
 
     // Replicate destruction state and trigger wreck effects and notifications.
-    void DestroyVehicle();
+    void DestroyVehicle(AActor* DamageCauser);
 
     // Deactivate and release the temporary fire effect.
     void StopFire();

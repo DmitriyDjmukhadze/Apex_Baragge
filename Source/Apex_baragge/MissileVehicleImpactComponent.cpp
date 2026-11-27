@@ -2,7 +2,27 @@
 
 #include "AllyVehicleDestructionComponent.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+
+bool UMissileVehicleImpactComponent::WasFiredByPlayer(const AActor* Projectile)
+{
+    if (!Projectile) return false;
+
+    if (const auto* Impact = Projectile->FindComponentByClass<UMissileVehicleImpactComponent>())
+    {
+        if (Impact->bCapturedShotOwnership) return Impact->bFiredByPlayer;
+    }
+
+    const AController* Shooter = Projectile->GetInstigatorController();
+    if (!Shooter)
+    {
+        if (const APawn* OwnerPawn = Cast<APawn>(Projectile->GetOwner())) Shooter = OwnerPawn->GetController();
+        else Shooter = Cast<AController>(Projectile->GetOwner());
+    }
+    return IsValid(Shooter) && Shooter->IsPlayerController();
+}
 
 // Set up the component or actor when play begins.
 void UMissileVehicleImpactComponent::BeginPlay()
@@ -10,6 +30,9 @@ void UMissileVehicleImpactComponent::BeginPlay()
     Super::BeginPlay();
     AActor* Missile = GetOwner();
     if (!Missile || !Missile->HasAuthority()) return;
+
+    bFiredByPlayer = WasFiredByPlayer(Missile);
+    bCapturedShotOwnership = true;
 
     Missile->OnActorHit.AddDynamic(this, &UMissileVehicleImpactComponent::HandleHit);
     Movement = Missile->FindComponentByClass<UProjectileMovementComponent>();

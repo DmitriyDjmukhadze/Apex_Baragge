@@ -1,5 +1,6 @@
 #include "AllyVehicleDestructionComponent.h"
 #include "AllyVehicleBridge.h"
+#include "MissileVehicleImpactComponent.h"
 #include "AIController.h"
 #include "BrainComponent.h"
 #include "Components/MeshComponent.h"
@@ -68,7 +69,7 @@ bool UAllyVehicleDestructionComponent::DestroyFromMissile(AActor* Missile)
     });
     if (!bAccepted) return false;
 
-    DestroyVehicle();
+    DestroyVehicle(Missile);
     return true;
 }
 
@@ -85,10 +86,7 @@ bool UAllyVehicleDestructionComponent::RegisterCannonHit(AActor* Projectile)
 
     if (!Projectile->IsA(CannonProjectileClass)) return false;
 
-    const APawn* Shooter = Projectile->GetInstigator();
-    if (!Shooter) Shooter = Cast<APawn>(Projectile->GetOwner());
-    if (!IsValid(Shooter) || !IsValid(Shooter->GetController())
-        || !Shooter->GetController()->IsPlayerController()) return false;
+    if (!UMissileVehicleImpactComponent::WasFiredByPlayer(Projectile)) return false;
 
     const TWeakObjectPtr<AActor> Key(Projectile);
     if (CountedCannonProjectiles.Contains(Key)) return false;
@@ -96,17 +94,19 @@ bool UAllyVehicleDestructionComponent::RegisterCannonHit(AActor* Projectile)
     // A round can report both a collision and damage; count that round once.
     CountedCannonProjectiles.Add(Key);
     ++CannonHitsTaken;
-    if (CannonHitsTaken >= FMath::Max(1, CannonHitsToDestroy)) DestroyVehicle();
+    if (CannonHitsTaken >= FMath::Max(1, CannonHitsToDestroy)) DestroyVehicle(Projectile);
     return true;
 }
 
 
 // Replicate destruction state and trigger wreck effects and notifications.
-void UAllyVehicleDestructionComponent::DestroyVehicle()
+void UAllyVehicleDestructionComponent::DestroyVehicle(AActor* DamageCauser)
 {
     AActor* Owner = GetOwner();
     if (!IsValid(Owner) || !Owner->HasAuthority() || bDestroyed) return;
 
+    // Snapshot the fatal shooter's allegiance before wreck effects or Blueprint callbacks.
+    bDestroyedByPlayer = UMissileVehicleImpactComponent::WasFiredByPlayer(DamageCauser);
     bDestroyed = true;
     DestroyedAt = GetWorld()->GetTimeSeconds();
 
@@ -284,6 +284,7 @@ void UAllyVehicleDestructionComponent::GetLifetimeReplicatedProps(TArray<FLifeti
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(UAllyVehicleDestructionComponent, bDestroyed);
+    DOREPLIFETIME(UAllyVehicleDestructionComponent, bDestroyedByPlayer);
     DOREPLIFETIME(UAllyVehicleDestructionComponent, DestroyedAt);
 }
 

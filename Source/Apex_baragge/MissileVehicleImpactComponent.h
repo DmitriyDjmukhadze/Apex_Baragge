@@ -12,6 +12,15 @@ class APEX_BARAGGE_API UMissileVehicleImpactComponent : public UActorComponent
 {
     GENERATED_BODY()
 
+public:
+
+    // Captured at launch so a projectile keeps its allegiance after the shooter dies.
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category = "Weapons|Attribution")
+    bool bFiredByPlayer = false;
+
+    // Uses the launch snapshot when available; also supports projectiles without this component.
+    static bool WasFiredByPlayer(const AActor* Projectile);
+
 protected:
 
     // Set up the component or actor when play begins.
@@ -21,6 +30,8 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+    bool bCapturedShotOwnership = false;
+
     UPROPERTY(Transient)
     TObjectPtr<UProjectileMovementComponent> Movement;
 

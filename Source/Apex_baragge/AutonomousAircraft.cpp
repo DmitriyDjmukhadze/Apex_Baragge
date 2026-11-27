@@ -1,4 +1,6 @@
 #include "AutonomousAircraft.h"
+#include "CombatTargetLibrary.h"
+#include "GameFramework/ProjectileMovementComponent.h"
 #include "EnemyAircraftMissile.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/ArrowComponent.h"
@@ -1002,6 +1004,20 @@ void AAutonomousAircraft::RefreshTerrainClearance()
 }
 
 
+// Handle projectile contact before the flight solver treats it as a world collision.
+void AAutonomousAircraft::NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp,
+    bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit)
+{
+    Super::NotifyHit(MyComp, Other, OtherComp, bSelfMoved, HitLocation, HitNormal, NormalImpulse, Hit);
+    if (!HasAuthority() || IsActorBeingDestroyed() || !IsValid(Other) || Other->GetOwner() == this) return;
+
+    if (Other->FindComponentByClass<UProjectileMovementComponent>())
+    {
+        UCombatTargetLibrary::DestroyCombatTarget(this, Other, AircraftWreckClass);
+    }
+}
+
+
 // Update movement and gameplay state for the current frame.
 void AAutonomousAircraft::Tick(float DeltaSeconds)
 {
@@ -1056,6 +1072,7 @@ void AAutonomousAircraft::Tick(float DeltaSeconds)
         }
         FHitResult Hit;
         SetActorLocationAndRotation(Flight.PositionCm, Flight.Orientation, true, &Hit, ETeleportType::None);
+        if (IsActorBeingDestroyed()) return;
         Flight.PositionCm = GetActorLocation();
         if (FlightPhase == EAirPatrolPhase::Returning && ExitLocalBounds.IsValid
             && SweptFlightBodyTouchesExit(PreviousFlight.PositionCm, *FlightBody, ExitVolumeTransform, ExitLocalBounds))

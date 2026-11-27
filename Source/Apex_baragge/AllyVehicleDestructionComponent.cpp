@@ -1,4 +1,5 @@
 #include "AllyVehicleDestructionComponent.h"
+#include "CombatTargetLibrary.h"
 #include "AllyVehicleBridge.h"
 #include "MissileVehicleImpactComponent.h"
 #include "AIController.h"
@@ -115,6 +116,7 @@ void UAllyVehicleDestructionComponent::DestroyVehicle(AActor* DamageCauser)
     ApplyWreck(true);
     Owner->ForceNetUpdate();
     MulticastDestroyed(DestroyedAt);
+    if (bDestroyedByPlayer) UCombatTargetLibrary::ShowTargetDestroyed(DamageCauser);
     OnVehicleDestroyed.Broadcast(Owner);
 }
 

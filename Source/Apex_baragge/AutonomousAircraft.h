@@ -10,6 +10,7 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UArrowComponent;
 class AEnemyAircraftMissile;
+class AAircraftWreck;
 
 UENUM(BlueprintType)
 enum class EAirPatrolPhase : uint8
@@ -44,6 +45,13 @@ public:
 
     // Expose the solver velocity in Unreal centimeters per second.
     virtual FVector GetVelocity() const override;
+
+    // Handle projectile contact before the flight solver treats it as a world collision.
+    virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp,
+        bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Aircraft|Destruction")
+    TSubclassOf<AAircraftWreck> AircraftWreckClass;
 
     // Components.
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

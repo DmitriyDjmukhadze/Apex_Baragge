@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "GameTranslationWidget.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Containers/Ticker.h"
@@ -13,7 +13,7 @@ struct FWorldContext;
 
 // The saved Blueprint owns the appearance; no Blueprint Tick or animation is needed.
 UCLASS(Blueprintable)
-class APEX_BARAGGE_API UApexLoadingScreenWidget : public UUserWidget
+class APEX_BARAGGE_API UApexLoadingScreenWidget : public UGameTranslationWidget
 {
     GENERATED_BODY()
 protected:

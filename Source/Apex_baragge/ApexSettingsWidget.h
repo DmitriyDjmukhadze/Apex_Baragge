@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "GameTranslationWidget.h"
 #include "Framework/Commands/InputChord.h"
 #include "ApexSettingsSubsystem.h"
 #include "Containers/Ticker.h"
@@ -23,7 +23,7 @@ class UApexSettingsWidget;
  * Displays one control binding and captures replacement keys.
  */
 UCLASS()
-class APEX_BARAGGE_API UApexKeyBindingRow : public UUserWidget
+class APEX_BARAGGE_API UApexKeyBindingRow : public UGameTranslationWidget
 {
     GENERATED_BODY()
 public:
@@ -63,7 +63,7 @@ private:
  * Builds the settings menu and manages draft preferences and display confirmation.
  */
 UCLASS(Blueprintable)
-class APEX_BARAGGE_API UApexSettingsWidget : public UUserWidget
+class APEX_BARAGGE_API UApexSettingsWidget : public UGameTranslationWidget
 {
     GENERATED_BODY()
 public:
@@ -96,6 +96,8 @@ protected:
 private:
 
     friend class UApexSettingsInstallLibrary;
+    friend class UGameTranslationsFunctionLibrary;
+    friend class FManualTranslationIntegrationTest;
     friend class FApexSettingsMenuTest;
     friend class FApexPausedSettingsTest;
     void StartConfirmationTimer();
@@ -120,6 +122,16 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UTextBlock> Status;
+
+    // Language selection is a draft until Apply succeeds.
+    UPROPERTY(Transient)
+    TObjectPtr<UComboBoxString> LanguageChoice;
+
+    void EnsureLanguagePage();
+    void RefreshTranslatedOptions();
+
+    UFUNCTION()
+    void LanguageClicked();
 
     // Display confirmation controls.
     UPROPERTY(Transient)

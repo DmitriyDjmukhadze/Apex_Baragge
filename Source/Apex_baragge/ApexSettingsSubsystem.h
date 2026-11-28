@@ -33,6 +33,9 @@ public:
 
     UPROPERTY(SaveGame)
     float MusicVolume = 1.f;
+
+    UPROPERTY(SaveGame)
+    FName Language = TEXT("EN");
 };
 
 /**
@@ -85,7 +88,7 @@ public:
     void ApplyAudio();
 
     // Validate and save preferences before applying controls and audio.
-    bool SavePreferences(const TMap<FString, FKey>& Overrides, float Master, float Effects, float Music);
+    bool SavePreferences(const TMap<FString, FKey>& Overrides, float Master, float Effects, float Music, FName Language = NAME_None);
 
     // Reject unsupported keys and conflicts with other bindings.
     bool ValidateOverrides(const TMap<FString, FKey>& Overrides, FText& Error) const;

@@ -1,4 +1,5 @@
 #include "ApexSettingsSubsystem.h"
+#include "GameTranslationsFunctionLibrary.h"
 #include "InputMappingContext.h"
 #include "InputAction.h"
 #include "EnhancedInputSubsystems.h"
@@ -16,18 +17,18 @@ namespace
     FText BindingLabel(const FString& Action, FKey Key)
     {
         // Opposite movement directions share actions, so their labels also depend on the key.
-        if (Action == TEXT("IA_MoveForward") && Key == EKeys::W) return FText::FromString(TEXT("Move Forward"));
-        if (Action == TEXT("IA_MoveForward") && Key == EKeys::S) return FText::FromString(TEXT("Move Backward"));
-        if (Action == TEXT("IA_MoveRightLeft") && Key == EKeys::A) return FText::FromString(TEXT("Turn Left"));
-        if (Action == TEXT("IA_MoveRightLeft") && Key == EKeys::D) return FText::FromString(TEXT("Turn Right"));
+        if (Action == TEXT("IA_MoveForward") && Key == EKeys::W) return UGameTranslationsFunctionLibrary::TranslateString(TEXT("Move Forward"));
+        if (Action == TEXT("IA_MoveForward") && Key == EKeys::S) return UGameTranslationsFunctionLibrary::TranslateString(TEXT("Move Backward"));
+        if (Action == TEXT("IA_MoveRightLeft") && Key == EKeys::A) return UGameTranslationsFunctionLibrary::TranslateString(TEXT("Turn Left"));
+        if (Action == TEXT("IA_MoveRightLeft") && Key == EKeys::D) return UGameTranslationsFunctionLibrary::TranslateString(TEXT("Turn Right"));
         static const TMap<FString, FString> Names = {
             {TEXT("IA_AttackMainGun"), TEXT("Fire Cannon")},  {TEXT("IA_AttackMissles"), TEXT("Launch Missile")},
             {TEXT("IA_StartStopReloading"), TEXT("Reload")},  {TEXT("IA_Brake"), TEXT("Brake")},
             {TEXT("IA_SwitchCamera"), TEXT("Switch Camera/Zoom In")}, {TEXT("IA_Aiming"), TEXT("Aim")},
             {TEXT("IA_AimCloser"), TEXT("Scope Zoom")},       {TEXT("IA_LookAround"), TEXT("Free Look")},
             {TEXT("IA_ToggleHelp"), TEXT("Controls Help")},   {TEXT("IA_LockOn"), TEXT("Lock Target")}};
-        if (const FString* Label = Names.Find(Action)) return FText::FromString(*Label);
-        return FText::FromString(Action.Replace(TEXT("IA_"), TEXT("")));
+        if (const FString* Label = Names.Find(Action)) return UGameTranslationsFunctionLibrary::TranslateString(*Label);
+        return UGameTranslationsFunctionLibrary::TranslateString(Action.Replace(TEXT("IA_"), TEXT("")));
     }
 }
 
@@ -54,6 +55,8 @@ void UApexSettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     // Use default preferences when no compatible save is available.
     Saved = Cast<UApexSettingsSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
     if (!Saved) Saved = NewObject<UApexSettingsSave>(this);
+    if (!UGameTranslationsFunctionLibrary::LanguageCodes().Contains(Saved->Language)) Saved->Language = TEXT("EN");
+    UGameTranslationsFunctionLibrary::TranslationIndex(Saved->Language);
     // Resolve assets configured for this subsystem before applying player preferences.
     Context = Cast<UInputMappingContext>(InputMappingContextPath.TryLoad());
     MasterClass = Cast<USoundClass>(MasterSoundClassPath.TryLoad());
@@ -120,7 +123,7 @@ bool UApexSettingsSubsystem::ValidateOverrides(const TMap<FString, FKey>& Overri
         const FKey Key = Overrides.Contains(Binding.Id) ? Overrides[Binding.Id] : Binding.DefaultKey;
         if (!IsBindable(Key))
         {
-            Error = FText::FromString(TEXT("This key is reserved or unsupported."));
+            Error = UGameTranslationsFunctionLibrary::TranslateString(TEXT("This key is reserved or unsupported."));
             return false;
         }
         if (const FString* Other = Used.Find(Key))
@@ -129,7 +132,7 @@ bool UApexSettingsSubsystem::ValidateOverrides(const TMap<FString, FKey>& Overri
             const bool bDefaultOverlap = !Overrides.Contains(Binding.Id) && !Overrides.Contains(*Other);
             if (!bDefaultOverlap)
             {
-                Error = FText::Format(FText::FromString(TEXT("Key {0} is already in use.")), Key.GetDisplayName());
+                Error = FText::Format(UGameTranslationsFunctionLibrary::TranslateString(TEXT("Key {0} is already in use.")), Key.GetDisplayName());
                 return false;
             }
         }
@@ -157,12 +160,15 @@ void UApexSettingsSubsystem::ApplyBindings()
 
 // Validate and save preferences before applying controls and audio.
 bool UApexSettingsSubsystem::SavePreferences(const TMap<FString, FKey>& Overrides, float Master, float Effects,
-                                             float Music)
+                                             float Music, FName Language)
 {
+    if (Language.IsNone()) Language = Saved->Language;
+    if (!UGameTranslationsFunctionLibrary::LanguageCodes().Contains(Language)) return false;
     FText Error;
     if (!ValidateOverrides(Overrides, Error)) return false;
     // Prepare a separate save object so a failed disk write preserves active preferences.
     auto* Candidate = NewObject<UApexSettingsSave>(this);
+    Candidate->Language = Language;
     Candidate->KeyOverrides = Overrides;
     Candidate->MasterVolume = FMath::Clamp(Master, 0.f, 1.f);
     Candidate->EffectsVolume = FMath::Clamp(Effects, 0.f, 1.f);
@@ -170,6 +176,7 @@ bool UApexSettingsSubsystem::SavePreferences(const TMap<FString, FKey>& Override
     if (!UGameplayStatics::SaveGameToSlot(Candidate, Slot, 0)) return false;
     // Replace the active preferences only after the save operation succeeds.
     Saved = Candidate;
+    UGameTranslationsFunctionLibrary::TranslationIndex(Saved->Language);
     ApplyBindings();
     ApplyAudio();
     return true;

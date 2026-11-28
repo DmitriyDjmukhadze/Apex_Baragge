@@ -1,4 +1,5 @@
 #include "ApexLoadingScreen.h"
+#include "GameTranslationsFunctionLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -41,7 +42,7 @@ void UApexLoadingScreenWidget::BuildCanvas()
     auto AddLabel = [&](const TCHAR* Name, const TCHAR* Caption, float Y, int32 FontSize)
     {
         auto* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
-        Label->SetText(FText::FromString(Caption));
+        Label->SetText(UGameTranslationsFunctionLibrary::TranslateString(Caption));
         auto Font = Label->GetFont();
         Font.Size = FontSize;
         Font.TypefaceFontName = TEXT("Regular");
@@ -75,6 +76,7 @@ void UApexLoadingScreenWidget::BuildCanvas()
 TSharedRef<SWidget> UApexLoadingScreenWidget::RebuildWidget()
 {
     if (!WidgetTree || !WidgetTree->RootWidget) BuildCanvas();
+    UGameTranslationsFunctionLibrary::ApplyWidgetTranslations(this);
     return Super::RebuildWidget();
 }
 

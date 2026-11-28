@@ -1,4 +1,5 @@
 #include "ApexSettingsWidget.h"
+#include "GameTranslationsFunctionLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -34,7 +35,7 @@ namespace
     UTextBlock* Text(UWidgetTree* Tree, const FString& Value, int32 Size = 18)
     {
         auto* Widget = Tree->ConstructWidget<UTextBlock>();
-        Widget->SetText(FText::FromString(Value));
+        Widget->SetText(UGameTranslationsFunctionLibrary::TranslateString(Value));
         auto Font = Widget->GetFont();
         Font.Size = Size;
         Font.TypefaceFontName = TEXT("Regular");
@@ -135,8 +136,8 @@ TSharedRef<SWidget> UApexKeyBindingRow::RebuildWidget()
     Selector->SetAllowGamepadKeys(false);
     Selector->SetAllowModifierKeys(false);
     Selector->SetEscapeKeys({EKeys::Escape});
-    Selector->SetKeySelectionText(FText::FromString(TEXT("Press a key...")));
-    Selector->SetNoKeySpecifiedText(FText::FromString(TEXT("Select")));
+    Selector->SetKeySelectionText(UGameTranslationsFunctionLibrary::TranslateString(TEXT("Press a key...")));
+    Selector->SetNoKeySpecifiedText(UGameTranslationsFunctionLibrary::TranslateString(TEXT("Select")));
     Selector->SetSelectedKey(FInputChord(Data.CurrentKey));
     Selector->OnKeySelected.AddDynamic(this, &ThisClass::KeySelected);
     auto* KeyBox = WidgetTree->ConstructWidget<USizeBox>();
@@ -208,6 +209,7 @@ TSharedRef<SWidget> UApexSettingsWidget::RebuildWidget()
             !Resolution || !WindowMode || !Quality || !FrameLimit || !VSync || !Master || !Effects || !Music)
             BuildScreen();
     }
+    EnsureLanguagePage();
     BindScreen();
     return Super::RebuildWidget();
 }
@@ -230,6 +232,8 @@ void UApexSettingsWidget::BindScreen()
         B->OnClicked.AddUniqueDynamic(this, &ThisClass::BackClicked);
     if (auto* B = Cast<UButton>(WidgetTree->FindWidget(TEXT("SettingsRevert"))))
         B->OnClicked.AddUniqueDynamic(this, &ThisClass::RevertClicked);
+    if (auto* B = Cast<UButton>(WidgetTree->FindWidget(TEXT("SettingsLanguageButton"))))
+        B->OnClicked.AddUniqueDynamic(this, &ThisClass::LanguageClicked);
     KeepButton->OnClicked.AddUniqueDynamic(this, &ThisClass::KeepClicked);
     WindowMode->OnSelectionChanged.AddUniqueDynamic(this, &ThisClass::WindowModeChanged);
 }
@@ -377,6 +381,8 @@ void UApexSettingsWidget::NativeConstruct()
     Super::NativeConstruct();
     Settings = GetGameInstance()->GetSubsystem<UApexSettingsSubsystem>();
     LoadValues();
+    UGameTranslationsFunctionLibrary::ApplyWidgetTranslations(this);
+    RefreshTranslatedOptions();
     if (Settings) Settings->ApplyAudio();
     // Give the menu exclusive input while the player edits settings.
     if (auto* PC = GetOwningPlayer())
@@ -392,6 +398,10 @@ void UApexSettingsWidget::NativeConstruct()
 // Populate the controls with saved preferences and current display settings.
 void UApexSettingsWidget::LoadValues()
 {
+    LanguageChoice->ClearOptions();
+    for (const FString& Name : UGameTranslationsFunctionLibrary::LanguageNames()) LanguageChoice->AddOption(Name);
+    const FName Language = Settings && Settings->Preferences() ? Settings->Preferences()->Language : TEXT("EN");
+    LanguageChoice->SetSelectedIndex(FMath::Max(0, UGameTranslationsFunctionLibrary::LanguageCodes().IndexOfByKey(Language)));
     // AddOption populates transient Slate data, so rebuild options after loading the saved Designer tree.
     WindowMode->ClearOptions();
     for (const FString& Option :
@@ -490,7 +500,7 @@ void UApexSettingsWidget::ChangeBinding(int32 Index, FKey NewKey)
 // Show a settings message with the appropriate status colour.
 void UApexSettingsWidget::SetStatus(const FString& Message, bool bError)
 {
-    Status->SetText(FText::FromString(Message));
+    Status->SetText(UGameTranslationsFunctionLibrary::TranslateString(Message));
     Status->SetColorAndOpacity(bError ? FLinearColor(1.f, .35f, .25f) : FLinearColor(.6f, .9f, .7f));
 }
 
@@ -548,7 +558,7 @@ void UApexSettingsWidget::ApplyClicked()
         // Prevent further edits while the player decides whether to keep the display change.
         MainControls->SetIsEnabled(false);
         Confirmation->SetVisibility(ESlateVisibility::Visible);
-        ConfirmationText->SetText(FText::FromString(TEXT("Keep these display settings? Reverting in 15 seconds.")));
+        ConfirmationText->SetText(FText::Format(UGameTranslationsFunctionLibrary::TranslateString(TEXT("Keep these display settings? Reverting in {0} seconds.")), FText::AsNumber(15)));
         GUS->SetScreenResolution(NewRes);
         GUS->SetFullscreenMode(static_cast<EWindowMode::Type>(Mode));
         GUS->ApplyResolutionSettings(false);
@@ -565,7 +575,8 @@ void UApexSettingsWidget::ApplyClicked()
 bool UApexSettingsWidget::CommitSettings()
 {
     if (!Settings ||
-        !Settings->SavePreferences(DraftOverrides, Master->GetValue(), Effects->GetValue(), Music->GetValue()))
+        !Settings->SavePreferences(DraftOverrides, Master->GetValue(), Effects->GetValue(), Music->GetValue(),
+            UGameTranslationsFunctionLibrary::LanguageCodes()[FMath::Clamp(LanguageChoice->GetSelectedIndex(), 0, 5)]))
     {
         SetStatus(TEXT("Could not save settings."), true);
         return false;
@@ -580,6 +591,8 @@ bool UApexSettingsWidget::CommitSettings()
     GUS->ConfirmVideoMode();
     GUS->ApplyNonResolutionSettings();
     GUS->SaveSettings();
+    UGameTranslationsFunctionLibrary::RefreshOpenWidgets(this);
+    RefreshTranslatedOptions();
     SetStatus(TEXT("Settings saved."));
     return true;
 }
@@ -644,8 +657,7 @@ void UApexSettingsWidget::ConfirmationTick()
         RevertClicked();
         return;
     }
-    ConfirmationText->SetText(FText::FromString(
-        FString::Printf(TEXT("Keep these display settings? Reverting in %d seconds."), ConfirmationSeconds)));
+    ConfirmationText->SetText(FText::Format(UGameTranslationsFunctionLibrary::TranslateString(TEXT("Keep these display settings? Reverting in {0} seconds.")), FText::AsNumber(ConfirmationSeconds)));
 }
 
 
@@ -665,6 +677,9 @@ void UApexSettingsWidget::ResetClicked()
         Quality->SetSelectedIndex(2);
         VSync->SetIsChecked(false);
         FrameLimit->SetSelectedIndex(0);
+        break;
+    case 3:
+        LanguageChoice->SetSelectedIndex(0);
         break;
     case 2:
         Master->SetValue(1.f);
@@ -754,4 +769,52 @@ void UApexSettingsWidget::NativeDestruct()
     FTSTicker::GetCoreTicker().RemoveTicker(ConfirmationTimer);
     ConfirmationTimer.Reset();
     Super::NativeDestruct();
+}
+
+
+// Add only the missing language page; keep the existing Designer layout.
+void UApexSettingsWidget::EnsureLanguagePage()
+{
+    if (!WidgetTree || !MainControls || !Pages) return;
+    LanguageChoice = Cast<UComboBoxString>(WidgetTree->FindWidget(TEXT("SettingsLanguage")));
+    if (LanguageChoice) return;
+    auto* LanguageButton = Button(WidgetTree, TEXT("Language"));
+    LanguageButton->Rename(TEXT("SettingsLanguageButton"), WidgetTree);
+    auto* LanguageSlot = MainControls->AddChildToCanvas(LanguageButton);
+    LanguageSlot->SetPosition(FVector2D(40, 305));
+    LanguageSlot->SetSize(FVector2D(200, 46));
+    auto* Page = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("LanguagePage"));
+    Pages->AddChild(Page);
+    Page->AddChildToVerticalBox(Text(WidgetTree, TEXT("Language"), 24))->SetPadding(FMargin(0, 0, 0, 25));
+    LanguageChoice = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("SettingsLanguage"));
+    Page->AddChildToVerticalBox(LanguageChoice)->SetPadding(FMargin(0, 0, 30, 20));
+    Page->AddChildToVerticalBox(Text(WidgetTree, TEXT("Click Apply to save your language."), 16));
+}
+
+
+void UApexSettingsWidget::LanguageClicked()
+{
+    Pages->SetActiveWidgetIndex(3);
+}
+
+
+// String dropdowns do not update their stored captions when the language changes.
+void UApexSettingsWidget::RefreshTranslatedOptions()
+{
+    auto Update = [](UComboBoxString* ComboBox, const TArray<FString>& Sources)
+    {
+        const int32 Index = ComboBox->GetSelectedIndex();
+        ComboBox->ClearOptions();
+        for (const FString& Source : Sources)
+            ComboBox->AddOption(UGameTranslationsFunctionLibrary::TranslateString(Source).ToString());
+        ComboBox->SetSelectedIndex(Index);
+    };
+    Update(WindowMode, {TEXT("Fullscreen"), TEXT("Borderless (Desktop Resolution)"), TEXT("Windowed")});
+    Update(Quality, {TEXT("Low"), TEXT("Medium"), TEXT("High")});
+    TArray<FString> RateOptions;
+    for (float Limit : Limits)
+        RateOptions.Add(Limit == 0.f ? UGameTranslationsFunctionLibrary::TranslateString(TEXT("Unlimited")).ToString() : FString::FromInt(FMath::RoundToInt(Limit)));
+    if (FrameLimit->GetOptionCount() > Limits.Num())
+        RateOptions.Add(FText::Format(UGameTranslationsFunctionLibrary::TranslateString(TEXT("Current: {0}")), FText::AsNumber(FMath::RoundToInt(GEngine->GetGameUserSettings()->GetFrameRateLimit()))).ToString());
+    Update(FrameLimit, RateOptions);
 }

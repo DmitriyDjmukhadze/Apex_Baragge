@@ -71,10 +71,13 @@ public:
 	static const TArray<FString>& LanguageNames();
 
 	// Editor setup does not change the selected runtime language.
-	UFUNCTION(BlueprintCallable, Category = "Translation|Editor", meta = (DevelopmentOnly))
+	UFUNCTION(BlueprintCallable, Category = "Translation Editor", meta = (DevelopmentOnly))
 	static TArray<FString> PrepareWidgetBlueprint(UBlueprint* Blueprint, bool bApply);
 
-	UFUNCTION(BlueprintCallable, Category = "Translation|Editor", meta = (DevelopmentOnly))
+	UFUNCTION(BlueprintCallable, Category = "Translation Editor", meta = (DevelopmentOnly))
 	static bool PrepareSettingsLanguage(UBlueprint* Blueprint);
+
+	UFUNCTION(BlueprintCallable, Category = "Translation Editor", meta = (DevelopmentOnly))
+	static TArray<FString> CleanupTranslationNodes(UBlueprint* Blueprint, bool bApply);
 };
 

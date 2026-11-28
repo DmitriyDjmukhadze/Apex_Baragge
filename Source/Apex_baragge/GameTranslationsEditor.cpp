@@ -11,6 +11,8 @@
 #include "EdGraphSchema_K2.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_FunctionResult.h"
+#include "K2Node_Knot.h"
+#include "Kismet/KismetTextLibrary.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "UObject/UObjectHash.h"
@@ -24,6 +26,47 @@ namespace
         for (TCHAR Character : Text) if (FChar::IsAlpha(Character)) return true;
         return false;
     }
+
+    // Numeric counters, empty captions and already translated text need no extra lookup.
+    bool IsUntranslatedTextInput(UEdGraphPin* Pin, TSet<UEdGraphPin*>& Visited)
+    {
+        if (!Pin || Visited.Contains(Pin)) return false;
+        Visited.Add(Pin);
+        if (Pin->Direction == EGPD_Input)
+        {
+            if (Pin->LinkedTo.IsEmpty())
+            {
+                if (Pin->DefaultObject) return false;
+                FString Value = Pin->DefaultTextValue.ToString();
+                if (Value.IsEmpty() && !Pin->DefaultValue.IsEmpty()) Value = Pin->DefaultValue;
+                Value.TrimStartAndEndInline();
+                // Empty captions, digits and punctuation-only placeholders have no language.
+                for (TCHAR Character : Value) if (FChar::IsAlpha(Character)) return false;
+                return true;
+            }
+            return Pin->LinkedTo.Num() == 1 && IsUntranslatedTextInput(Pin->LinkedTo[0], Visited);
+        }
+        if (auto* Knot = Cast<UK2Node_Knot>(Pin->GetOwningNode()))
+            return IsUntranslatedTextInput(Knot->GetInputPin(), Visited);
+        auto* Call = Cast<UK2Node_CallFunction>(Pin->GetOwningNode());
+        if (!Call) return false;
+        const FName Function = Call->FunctionReference.GetMemberName();
+        const UClass* Owner = Call->FunctionReference.GetMemberParentClass();
+        if (Owner == UKismetTextLibrary::StaticClass())
+        {
+            return Function == TEXT("Conv_IntToText") || Function == TEXT("Conv_Int64ToText") ||
+                Function == TEXT("Conv_ByteToText") || Function == TEXT("Conv_DoubleToText") ||
+                Function == TEXT("Conv_NumericPropertyToText");
+        }
+        if (Owner == UGameTranslationsFunctionLibrary::StaticClass())
+        {
+            return Function == TEXT("TranslateText") || Function == TEXT("TranslateString") ||
+                Function == TEXT("Menu_Play") || Function == TEXT("Menu_Settings") ||
+                Function == TEXT("Menu_Settings_Controls") || Function == TEXT("Mission_Result");
+        }
+        return false;
+    }
+
 
     void GatherGameText(FProperty* Property, void* Address, TSet<FString>& Sources)
     {
@@ -106,6 +149,8 @@ TArray<FString> UGameTranslationsFunctionLibrary::PrepareWidgetBlueprint(UBluepr
                 if (Pin->LinkedTo.Num() == 1)
                     if (auto* Existing = Cast<UK2Node_CallFunction>(Pin->LinkedTo[0]->GetOwningNode()))
                         if (Existing->FunctionReference.GetMemberName() == TEXT("TranslateText")) continue;
+                TSet<UEdGraphPin*> Visited;
+                if (IsUntranslatedTextInput(Pin, Visited)) continue;
                 auto* Translate = NewObject<UK2Node_CallFunction>(Graph);
                 Translate->SetFromFunction(StaticClass()->FindFunctionByName(GET_FUNCTION_NAME_CHECKED(UGameTranslationsFunctionLibrary, TranslateText)));
                 Graph->AddNode(Translate, false, false);
@@ -170,4 +215,66 @@ bool UGameTranslationsFunctionLibrary::PrepareSettingsLanguage(UBlueprint* Bluep
 #else
     return false;
 #endif
+}
+
+
+// Remove only lookups whose input is known to need no further translation.
+TArray<FString> UGameTranslationsFunctionLibrary::CleanupTranslationNodes(UBlueprint* Blueprint, bool bApply)
+{
+    TArray<FString> Report;
+#if WITH_EDITOR
+    if (!Blueprint) return Report;
+    TArray<UEdGraph*> Graphs;
+    Blueprint->GetAllGraphs(Graphs);
+    const auto* Schema = GetDefault<UEdGraphSchema_K2>();
+    bool bValid = true;
+    for (auto* Graph : Graphs)
+    {
+        const auto Nodes = Graph->Nodes;
+        for (UEdGraphNode* Node : Nodes)
+        {
+            auto* Call = Cast<UK2Node_CallFunction>(Node);
+            if (!Call || Call->FunctionReference.GetMemberName() != TEXT("TranslateText") ||
+                Call->FunctionReference.GetMemberParentClass() != StaticClass()) continue;
+            auto* Input = Call->FindPin(TEXT("Source"));
+            auto* Output = Call->FindPin(UEdGraphSchema_K2::PN_ReturnValue);
+            TSet<UEdGraphPin*> Visited;
+            if (!Input || !Output || !IsUntranslatedTextInput(Input, Visited)) continue;
+            if (Input->LinkedTo.IsEmpty())
+            {
+                // A reference parameter may require a connected value even for an empty caption.
+                bool bNeedsReference = false;
+                for (auto* Consumer : Output->LinkedTo) bNeedsReference |= Consumer->PinType.bIsReference;
+                if (bNeedsReference) continue;
+            }
+            FString Source = Input->LinkedTo.IsEmpty() ? TEXT("constant: ") + Input->DefaultTextValue.ToString() :
+                Input->LinkedTo[0]->GetOwningNode()->GetNodeTitle(ENodeTitleType::ListView).ToString();
+            Report.Add(Graph->GetName() + TEXT(" | ") + Call->GetName() + TEXT(" | ") + Source);
+            if (!bApply) continue;
+            const auto Consumers = Output->LinkedTo;
+            const auto Producers = Input->LinkedTo;
+            for (auto* Consumer : Consumers)
+            {
+                Output->BreakLinkTo(Consumer);
+                if (!Producers.IsEmpty())
+                    bValid &= Schema->TryCreateConnection(Producers[0], Consumer);
+                else
+                {
+                    Consumer->DefaultTextValue = Input->DefaultTextValue;
+                    Consumer->DefaultValue = Input->DefaultValue;
+                    Consumer->DefaultObject = Input->DefaultObject;
+                }
+            }
+            FBlueprintEditorUtils::RemoveNode(Blueprint, Call, true);
+        }
+    }
+    if (bApply && !Report.IsEmpty())
+    {
+        FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+        FKismetEditorUtilities::CompileBlueprint(Blueprint);
+        if (!bValid || Blueprint->Status == BS_Error) return {TEXT("TRANSLATION_CLEANUP_ERROR")};
+        Blueprint->MarkPackageDirty();
+    }
+#endif
+    return Report;
 }

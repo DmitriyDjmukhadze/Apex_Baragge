@@ -30,7 +30,7 @@ private:
 
 public:
 
-	// Language Choose: EN, RU, FR, LV, ZH, ES
+	// Language Choose: EN, RU, FR, LV, ZH, ES, BS, PT, SQ, SK, CS, HU
 	UFUNCTION(BlueprintCallable, Category = "Translation")
 	static void TranslationIndex(FName Language);
 

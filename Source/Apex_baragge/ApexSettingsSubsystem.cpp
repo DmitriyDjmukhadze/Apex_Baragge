@@ -24,7 +24,7 @@ namespace
         static const TMap<FString, FString> Names = {
             {TEXT("IA_AttackMainGun"), TEXT("Fire Cannon")},  {TEXT("IA_AttackMissles"), TEXT("Launch Missile")},
             {TEXT("IA_StartStopReloading"), TEXT("Reload")},  {TEXT("IA_Brake"), TEXT("Brake")},
-            {TEXT("IA_SwitchCamera"), TEXT("Switch Camera/Zoom In")}, {TEXT("IA_Aiming"), TEXT("Aim")},
+            {TEXT("IA_SwitchCamera"), TEXT("Switch camera / Zoom in")}, {TEXT("IA_Aiming"), TEXT("Aim")},
             {TEXT("IA_AimCloser"), TEXT("Scope Zoom")},       {TEXT("IA_LookAround"), TEXT("Free Look")},
             {TEXT("IA_ToggleHelp"), TEXT("Controls Help")},   {TEXT("IA_LockOn"), TEXT("Lock Target")}};
         if (const FString* Label = Names.Find(Action)) return UGameTranslationsFunctionLibrary::TranslateString(*Label);

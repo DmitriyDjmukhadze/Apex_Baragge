@@ -9,8 +9,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
+#include "UObject/Class.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+
 
 namespace
 {
@@ -1008,12 +1010,36 @@ void AAutonomousAircraft::RefreshTerrainClearance()
 void AAutonomousAircraft::NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp,
     bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit)
 {
-    Super::NotifyHit(MyComp, Other, OtherComp, bSelfMoved, HitLocation, HitNormal, NormalImpulse, Hit);
-    if (!HasAuthority() || IsActorBeingDestroyed() || !IsValid(Other) || Other->GetOwner() == this) return;
+    Super::NotifyHit(
+        MyComp, Other, OtherComp, bSelfMoved,
+        HitLocation, HitNormal, NormalImpulse, Hit);
+    if (!HasAuthority() || IsActorBeingDestroyed() ||
+        !IsValid(Other) || Other->GetOwner() == this)
+    {
+        return;
+    }
 
     if (Other->FindComponentByClass<UProjectileMovementComponent>())
     {
-        UCombatTargetLibrary::DestroyCombatTarget(this, Other, AircraftWreckClass);
+        const bool bTargetDestroyed =
+            UCombatTargetLibrary::DestroyCombatTarget(
+                this, Other, AircraftWreckClass);
+
+        if (!bTargetDestroyed || !IsValid(Other) || Other->IsActorBeingDestroyed()) return;
+        
+        // Call the missile's Blueprint event.
+        UFunction* ExplodeEvent = Other->FindFunction(TEXT("Explode"));
+
+        if (ExplodeEvent && ExplodeEvent->NumParms == 0)
+        {
+            Other->ProcessEvent(ExplodeEvent, nullptr);
+        }
+
+        // Remove the projectile if Explode has not already removed it.
+        if (IsValid(Other) && !Other->IsActorBeingDestroyed())
+        {
+            Other->Destroy();
+        }
     }
 }
 

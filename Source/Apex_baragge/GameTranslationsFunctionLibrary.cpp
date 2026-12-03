@@ -27,6 +27,18 @@ void UGameTranslationsFunctionLibrary::TranslationIndex(FName Language)
 
 	else if (Language == FName(TEXT("ES"))) LanguageNum = 6;
 
+	else if (Language == FName(TEXT("BS"))) LanguageNum = 7;
+
+	else if (Language == FName(TEXT("PT"))) LanguageNum = 8;
+
+	else if (Language == FName(TEXT("SQ"))) LanguageNum = 9;
+
+	else if (Language == FName(TEXT("SK"))) LanguageNum = 10;
+
+	else if (Language == FName(TEXT("CS"))) LanguageNum = 11;
+
+	else if (Language == FName(TEXT("HU"))) LanguageNum = 12;
+
 }
 
 void UGameTranslationsFunctionLibrary::Menu_Play(FText& Play, FText& Settings, FText& Exit)
@@ -61,6 +73,42 @@ void UGameTranslationsFunctionLibrary::Menu_Play(FText& Play, FText& Settings, F
 		Play = FText::FromString(TEXT("Jugar"));
 		Settings = FText::FromString(TEXT("Ajustes"));
 		Exit = FText::FromString(TEXT("Salir"));
+		break;
+
+	case 7: // BS
+		Play = FText::FromString(TEXT("Igraj"));
+		Settings = FText::FromString(TEXT("Postavke"));
+		Exit = FText::FromString(TEXT("Izlaz"));
+		break;
+
+	case 8: // PT
+		Play = FText::FromString(TEXT("Jogar"));
+		Settings = FText::FromString(TEXT("Definições"));
+		Exit = FText::FromString(TEXT("Sair"));
+		break;
+
+	case 9: // SQ
+		Play = FText::FromString(TEXT("Luaj"));
+		Settings = FText::FromString(TEXT("Cilësimet"));
+		Exit = FText::FromString(TEXT("Dil"));
+		break;
+
+	case 10: // SK
+		Play = FText::FromString(TEXT("Hrať"));
+		Settings = FText::FromString(TEXT("Nastavenia"));
+		Exit = FText::FromString(TEXT("Ukončiť"));
+		break;
+
+	case 11: // CS
+		Play = FText::FromString(TEXT("Hrát"));
+		Settings = FText::FromString(TEXT("Nastavení"));
+		Exit = FText::FromString(TEXT("Ukončit"));
+		break;
+
+	case 12: // HU
+		Play = FText::FromString(TEXT("Játék indítása"));
+		Settings = FText::FromString(TEXT("Beállítások"));
+		Exit = FText::FromString(TEXT("Kilépés"));
 		break;
 
 	default: // EN
@@ -109,6 +157,48 @@ void UGameTranslationsFunctionLibrary::Menu_Settings(FText& Audio, FText& Contro
 		Controls = FText::FromString(TEXT("Controles"));
 		Display = FText::FromString(TEXT("Pantalla"));
 		Language = FText::FromString(TEXT("Idioma"));
+		break;
+
+	case 7: // BS
+		Audio = FText::FromString(TEXT("Zvuk"));
+		Controls = FText::FromString(TEXT("Kontrole"));
+		Display = FText::FromString(TEXT("Prikaz"));
+		Language = FText::FromString(TEXT("Jezik"));
+		break;
+
+	case 8: // PT
+		Audio = FText::FromString(TEXT("Áudio"));
+		Controls = FText::FromString(TEXT("Controlos"));
+		Display = FText::FromString(TEXT("Imagem"));
+		Language = FText::FromString(TEXT("Idioma"));
+		break;
+
+	case 9: // SQ
+		Audio = FText::FromString(TEXT("Zëri"));
+		Controls = FText::FromString(TEXT("Kontrollet"));
+		Display = FText::FromString(TEXT("Ekrani"));
+		Language = FText::FromString(TEXT("Gjuha"));
+		break;
+
+	case 10: // SK
+		Audio = FText::FromString(TEXT("Zvuk"));
+		Controls = FText::FromString(TEXT("Ovládanie"));
+		Display = FText::FromString(TEXT("Zobrazenie"));
+		Language = FText::FromString(TEXT("Jazyk"));
+		break;
+
+	case 11: // CS
+		Audio = FText::FromString(TEXT("Zvuk"));
+		Controls = FText::FromString(TEXT("Ovládání"));
+		Display = FText::FromString(TEXT("Zobrazení"));
+		Language = FText::FromString(TEXT("Jazyk"));
+		break;
+
+	case 12: // HU
+		Audio = FText::FromString(TEXT("Hang"));
+		Controls = FText::FromString(TEXT("Irányítás"));
+		Display = FText::FromString(TEXT("Megjelenítés"));
+		Language = FText::FromString(TEXT("Nyelv"));
 		break;
 
 	default: // EN
@@ -198,6 +288,97 @@ void UGameTranslationsFunctionLibrary::Menu_Settings_Controls(FText& ScopeZoom, 
 		FreeLook = FText::FromString(TEXT("Vista libre"));
 		LockTarget = FText::FromString(TEXT("Fijar objetivo"));
 		break;
+
+	case 7: // BS
+		ScopeZoom = FText::FromString(TEXT("Uvećanje nišana"));
+		FireCannon = FText::FromString(TEXT("Pucanje iz topa"));
+		LaunchMissile = FText::FromString(TEXT("Lansiranje rakete"));
+		MoveForward = FText::FromString(TEXT("Kretanje naprijed"));
+		TurnLeft = FText::FromString(TEXT("Skretanje lijevo"));
+		TurnRight = FText::FromString(TEXT("Skretanje desno"));
+		Reload = FText::FromString(TEXT("Punjenje municije"));
+		Brake = FText::FromString(TEXT("Kočenje"));
+		SwitchCamera_ZoomIn = FText::FromString(TEXT("Promjena kamere / Uvećanje"));
+		Aim = FText::FromString(TEXT("Nišanjenje"));
+		FreeLook = FText::FromString(TEXT("Slobodan pogled"));
+		LockTarget = FText::FromString(TEXT("Zaključavanje cilja"));
+		break;
+
+	case 8: // PT
+		ScopeZoom = FText::FromString(TEXT("Zoom da mira"));
+		FireCannon = FText::FromString(TEXT("Disparar canhão"));
+		LaunchMissile = FText::FromString(TEXT("Lançar míssil"));
+		MoveForward = FText::FromString(TEXT("Avançar"));
+		TurnLeft = FText::FromString(TEXT("Virar à esquerda"));
+		TurnRight = FText::FromString(TEXT("Virar à direita"));
+		Reload = FText::FromString(TEXT("Recarregar"));
+		Brake = FText::FromString(TEXT("Travar"));
+		SwitchCamera_ZoomIn = FText::FromString(TEXT("Mudar câmara / Ampliar"));
+		Aim = FText::FromString(TEXT("Apontar"));
+		FreeLook = FText::FromString(TEXT("Olhar livre"));
+		LockTarget = FText::FromString(TEXT("Fixar alvo"));
+		break;
+
+	case 9: // SQ
+		ScopeZoom = FText::FromString(TEXT("Zmadhimi i shënjestrës"));
+		FireCannon = FText::FromString(TEXT("Qëllo me top"));
+		LaunchMissile = FText::FromString(TEXT("Lësho raketën"));
+		MoveForward = FText::FromString(TEXT("Lëviz përpara"));
+		TurnLeft = FText::FromString(TEXT("Kthehu majtas"));
+		TurnRight = FText::FromString(TEXT("Kthehu djathtas"));
+		Reload = FText::FromString(TEXT("Rimbush"));
+		Brake = FText::FromString(TEXT("Freno"));
+		SwitchCamera_ZoomIn = FText::FromString(TEXT("Ndrysho kamerën / Zmadho"));
+		Aim = FText::FromString(TEXT("Shënjestro"));
+		FreeLook = FText::FromString(TEXT("Vështrim i lirë"));
+		LockTarget = FText::FromString(TEXT("Kyç objektivin"));
+		break;
+
+	case 10: // SK
+		ScopeZoom = FText::FromString(TEXT("Priblíženie zameriavača"));
+		FireCannon = FText::FromString(TEXT("Streľba z kanóna"));
+		LaunchMissile = FText::FromString(TEXT("Odpálenie rakety"));
+		MoveForward = FText::FromString(TEXT("Pohyb dopredu"));
+		TurnLeft = FText::FromString(TEXT("Zatáčanie doľava"));
+		TurnRight = FText::FromString(TEXT("Zatáčanie doprava"));
+		Reload = FText::FromString(TEXT("Prebíjanie"));
+		Brake = FText::FromString(TEXT("Brzdenie"));
+		SwitchCamera_ZoomIn = FText::FromString(TEXT("Zmena kamery / Priblíženie"));
+		Aim = FText::FromString(TEXT("Mierenie"));
+		FreeLook = FText::FromString(TEXT("Voľný pohľad"));
+		LockTarget = FText::FromString(TEXT("Zamknutie cieľa"));
+		break;
+
+	case 11: // CS
+		ScopeZoom = FText::FromString(TEXT("Přiblížení zaměřovače"));
+		FireCannon = FText::FromString(TEXT("Střelba z kanónu"));
+		LaunchMissile = FText::FromString(TEXT("Odpálení rakety"));
+		MoveForward = FText::FromString(TEXT("Pohyb vpřed"));
+		TurnLeft = FText::FromString(TEXT("Zatáčení doleva"));
+		TurnRight = FText::FromString(TEXT("Zatáčení doprava"));
+		Reload = FText::FromString(TEXT("Přebíjení"));
+		Brake = FText::FromString(TEXT("Brzdění"));
+		SwitchCamera_ZoomIn = FText::FromString(TEXT("Změna kamery / Přiblížení"));
+		Aim = FText::FromString(TEXT("Míření"));
+		FreeLook = FText::FromString(TEXT("Volný pohled"));
+		LockTarget = FText::FromString(TEXT("Zamknutí cíle"));
+		break;
+
+	case 12: // HU
+		ScopeZoom = FText::FromString(TEXT("Irányzék nagyítása"));
+		FireCannon = FText::FromString(TEXT("Ágyútűz"));
+		LaunchMissile = FText::FromString(TEXT("Rakétaindítás"));
+		MoveForward = FText::FromString(TEXT("Előremenet"));
+		TurnLeft = FText::FromString(TEXT("Balra fordulás"));
+		TurnRight = FText::FromString(TEXT("Jobbra fordulás"));
+		Reload = FText::FromString(TEXT("Újratöltés"));
+		Brake = FText::FromString(TEXT("Fékezés"));
+		SwitchCamera_ZoomIn = FText::FromString(TEXT("Kameraváltás / Nagyítás"));
+		Aim = FText::FromString(TEXT("Célzás"));
+		FreeLook = FText::FromString(TEXT("Szabad nézet"));
+		LockTarget = FText::FromString(TEXT("Célpont befogása"));
+		break;
+
 
 	default: // EN
 		ScopeZoom = FText::FromString(TEXT("Scope zoom"));
@@ -308,6 +489,114 @@ void UGameTranslationsFunctionLibrary::Mission_Result(EGameMissionResult Result,
 		default: // Defeat
 			MissionEnd = FText::FromString(TEXT("MISIÓN FALLIDA"));
 			Reason = FText::FromString(TEXT("No se completaron los objetivos de la misión"));
+			break;
+		}
+		break;
+
+	case 7: // BS
+		switch (Result)
+		{
+		case EGameMissionResult::PartialVictory:
+			MissionEnd = FText::FromString(TEXT("DJELOMIČNA POBJEDA"));
+			Reason = FText::FromString(TEXT("Preživjeli ste i otpratili preostale savezničke jedinice na sigurno"));
+			break;
+		case EGameMissionResult::FullVictory:
+			MissionEnd = FText::FromString(TEXT("POTPUNA POBJEDA"));
+			Reason = FText::FromString(TEXT("Preživjeli ste i otpratili sve savezničke jedinice na sigurno. Nijedna saveznička jedinica nije izgubljena"));
+			break;
+		default: // Defeat
+			MissionEnd = FText::FromString(TEXT("MISIJA NIJE USPJELA"));
+			Reason = FText::FromString(TEXT("Ciljevi misije nisu ostvareni"));
+			break;
+		}
+		break;
+
+	case 8: // PT
+		switch (Result)
+		{
+		case EGameMissionResult::PartialVictory:
+			MissionEnd = FText::FromString(TEXT("VITÓRIA PARCIAL"));
+			Reason = FText::FromString(TEXT("Sobreviveste e escoltaste as restantes unidades aliadas até um local seguro"));
+			break;
+		case EGameMissionResult::FullVictory:
+			MissionEnd = FText::FromString(TEXT("VITÓRIA TOTAL"));
+			Reason = FText::FromString(TEXT("Sobreviveste e escoltaste todas as unidades aliadas até um local seguro. Não se perdeu nenhuma unidade aliada"));
+			break;
+		default: // Defeat
+			MissionEnd = FText::FromString(TEXT("MISSÃO FALHADA"));
+			Reason = FText::FromString(TEXT("Os objetivos da missão não foram cumpridos"));
+			break;
+		}
+		break;
+
+	case 9: // SQ
+		switch (Result)
+		{
+		case EGameMissionResult::PartialVictory:
+			MissionEnd = FText::FromString(TEXT("FITORE E PJESSHME"));
+			Reason = FText::FromString(TEXT("Mbijetove dhe shoqërove njësitë aleate të mbetura drejt sigurisë"));
+			break;
+		case EGameMissionResult::FullVictory:
+			MissionEnd = FText::FromString(TEXT("FITORE E PLOTË"));
+			Reason = FText::FromString(TEXT("Mbijetove dhe shoqërove të gjitha njësitë aleate drejt sigurisë. Nuk u humb asnjë njësi aleate"));
+			break;
+		default: // Defeat
+			MissionEnd = FText::FromString(TEXT("MISIONI DËSHTOI"));
+			Reason = FText::FromString(TEXT("Objektivat e misionit nuk u përmbushën"));
+			break;
+		}
+		break;
+
+	case 10: // SK
+		switch (Result)
+		{
+		case EGameMissionResult::PartialVictory:
+			MissionEnd = FText::FromString(TEXT("ČIASTOČNÉ VÍŤAZSTVO"));
+			Reason = FText::FromString(TEXT("Prežil si a odviedol zostávajúce spojenecké jednotky do bezpečia"));
+			break;
+		case EGameMissionResult::FullVictory:
+			MissionEnd = FText::FromString(TEXT("ÚPLNÉ VÍŤAZSTVO"));
+			Reason = FText::FromString(TEXT("Prežil si a odviedol všetky spojenecké jednotky do bezpečia. Žiadna spojenecká jednotka nebola stratená"));
+			break;
+		default: // Defeat
+			MissionEnd = FText::FromString(TEXT("MISIA ZLYHALA"));
+			Reason = FText::FromString(TEXT("Ciele misie neboli splnené"));
+			break;
+		}
+		break;
+
+	case 11: // CS
+		switch (Result)
+		{
+		case EGameMissionResult::PartialVictory:
+			MissionEnd = FText::FromString(TEXT("ČÁSTEČNÉ VÍTĚZSTVÍ"));
+			Reason = FText::FromString(TEXT("Přežil jsi a doprovodil zbývající spojenecké jednotky do bezpečí"));
+			break;
+		case EGameMissionResult::FullVictory:
+			MissionEnd = FText::FromString(TEXT("ÚPLNÉ VÍTĚZSTVÍ"));
+			Reason = FText::FromString(TEXT("Přežil jsi a doprovodil všechny spojenecké jednotky do bezpečí. Žádná spojenecká jednotka nebyla ztracena"));
+			break;
+		default: // Defeat
+			MissionEnd = FText::FromString(TEXT("MISE SELHALA"));
+			Reason = FText::FromString(TEXT("Cíle mise nebyly splněny"));
+			break;
+		}
+		break;
+
+	case 12: // HU
+		switch (Result)
+		{
+		case EGameMissionResult::PartialVictory:
+			MissionEnd = FText::FromString(TEXT("RÉSZLEGES GYŐZELEM"));
+			Reason = FText::FromString(TEXT("Túlélted a bevetést, és biztonságba kísérted a megmaradt szövetséges egységeket"));
+			break;
+		case EGameMissionResult::FullVictory:
+			MissionEnd = FText::FromString(TEXT("TELJES GYŐZELEM"));
+			Reason = FText::FromString(TEXT("Túlélted a bevetést, és biztonságba kísérted az összes szövetséges egységet. Egyetlen szövetséges egység sem veszett oda"));
+			break;
+		default: // Defeat
+			MissionEnd = FText::FromString(TEXT("SIKERTELEN KÜLDETÉS"));
+			Reason = FText::FromString(TEXT("A küldetés céljai nem teljesültek"));
 			break;
 		}
 		break;
@@ -2315,6 +2604,2370 @@ namespace
 			}
 			break;
 
+		case 7: // BS
+			switch (TextIndex)
+			{
+			case 0: // APEX BARRAGE
+				Text = FText::FromString(TEXT("APEX BARRAGE"));
+				break;
+
+			case 1: // Aim
+				Text = FText::FromString(TEXT("Nišanjenje"));
+				break;
+
+			case 2: // Apply
+				Text = FText::FromString(TEXT("Primijeni"));
+				break;
+
+			case 3: // Audio
+				Text = FText::FromString(TEXT("Zvuk"));
+				break;
+
+			case 4: // Back
+				Text = FText::FromString(TEXT("Nazad"));
+				break;
+
+			case 5: // Borderless (Desktop Resolution)
+				Text = FText::FromString(TEXT("Bez okvira (rezolucija radne površine)"));
+				break;
+
+			case 6: // Brake
+				Text = FText::FromString(TEXT("Kočenje"));
+				break;
+
+			case 7: // CONTROLS:
+				Text = FText::FromString(TEXT("KONTROLE:"));
+				break;
+
+			case 8: // Click Apply to save volume settings.
+				Text = FText::FromString(TEXT("Kliknite Primijeni da sačuvate postavke glasnoće."));
+				break;
+
+			case 9: // Click Apply to save your bindings.
+				Text = FText::FromString(TEXT("Kliknite Primijeni da sačuvate dodijeljene tipke."));
+				break;
+
+			case 10: // Click Apply to save your changes.
+				Text = FText::FromString(TEXT("Kliknite Primijeni da sačuvate promjene."));
+				break;
+
+			case 11: // Click Apply to save your language.
+				Text = FText::FromString(TEXT("Kliknite Primijeni da sačuvate odabrani jezik."));
+				break;
+
+			case 12: // Click a binding, then press a key. Esc cancels. Defaults are on the right.
+				Text = FText::FromString(TEXT("Kliknite na dodijeljenu tipku, zatim pritisnite novu. Esc otkazuje. Zadane tipke su desno."));
+				break;
+
+			case 13: // Confirm display changes within 15 seconds.
+				Text = FText::FromString(TEXT("Potvrdite promjene prikaza u roku od 15 sekundi."));
+				break;
+
+			case 14: // Controls
+				Text = FText::FromString(TEXT("Kontrole"));
+				break;
+
+			case 15: // Controls Help
+				Text = FText::FromString(TEXT("Pomoć za kontrole"));
+				break;
+
+			case 16: // Could not open the main menu.
+				Text = FText::FromString(TEXT("Nije moguće otvoriti glavni meni."));
+				break;
+
+			case 17: // Could not save settings.
+				Text = FText::FromString(TEXT("Nije moguće sačuvati postavke."));
+				break;
+
+			case 18: // Current: {0}
+				Text = FText::FromString(TEXT("Trenutno: {0}"));
+				break;
+
+			case 19: // Display
+				Text = FText::FromString(TEXT("Prikaz"));
+				break;
+
+			case 20: // Effects Volume
+				Text = FText::FromString(TEXT("Glasnoća efekata"));
+				break;
+
+			case 21: // Exit
+				Text = FText::FromString(TEXT("Izlaz"));
+				break;
+
+			case 22: // FULL VICTORY
+				Text = FText::FromString(TEXT("POTPUNA POBJEDA"));
+				break;
+
+			case 23: // Fire Cannon
+				Text = FText::FromString(TEXT("Pucanje iz topa"));
+				break;
+
+			case 24: // Frame Rate Limit
+				Text = FText::FromString(TEXT("Ograničenje broja sličica"));
+				break;
+
+			case 25: // Free Look
+				Text = FText::FromString(TEXT("Slobodan pogled"));
+				break;
+
+			case 26: // Fullscreen
+				Text = FText::FromString(TEXT("Cijeli ekran"));
+				break;
+
+			case 27: // Graphics Quality
+				Text = FText::FromString(TEXT("Kvalitet grafike"));
+				break;
+
+			case 28: // High
+				Text = FText::FromString(TEXT("Visoko"));
+				break;
+
+			case 29: // Keep
+				Text = FText::FromString(TEXT("Zadrži"));
+				break;
+
+			case 30: // Keep these display settings?
+				Text = FText::FromString(TEXT("Zadržati ove postavke prikaza?"));
+				break;
+
+			case 31: // Keep these display settings? Reverting in {0} seconds.
+				Text = FText::FromString(TEXT("Zadržati ove postavke prikaza? Vraćanje za {0} sekundi."));
+				break;
+
+			case 32: // Key {0} is already in use.
+				Text = FText::FromString(TEXT("Tipka {0} je već dodijeljena."));
+				break;
+
+			case 33: // LMB
+				Text = FText::FromString(TEXT("LMB"));
+				break;
+
+			case 34: // Language
+				Text = FText::FromString(TEXT("Jezik"));
+				break;
+
+			case 35: // Launch Missile
+				Text = FText::FromString(TEXT("Lansiranje rakete"));
+				break;
+
+			case 36: // Loading...
+				Text = FText::FromString(TEXT("Učitavanje..."));
+				break;
+
+			case 37: // Lock Target
+				Text = FText::FromString(TEXT("Zaključavanje cilja"));
+				break;
+
+			case 38: // Low
+				Text = FText::FromString(TEXT("Nisko"));
+				break;
+
+			case 39: // MISSION FAILED
+				Text = FText::FromString(TEXT("MISIJA NIJE USPJELA"));
+				break;
+
+			case 40: // MMB
+				Text = FText::FromString(TEXT("MMB"));
+				break;
+
+			case 41: // Main Menu
+				Text = FText::FromString(TEXT("Glavni meni"));
+				break;
+
+			case 42: // Main menu class is not assigned.
+				Text = FText::FromString(TEXT("Klasa glavnog menija nije dodijeljena."));
+				break;
+
+			case 43: // Master Volume
+				Text = FText::FromString(TEXT("Glavna glasnoća"));
+				break;
+
+			case 44: // Medium
+				Text = FText::FromString(TEXT("Srednje"));
+				break;
+
+			case 45: // Move Backward
+				Text = FText::FromString(TEXT("Kretanje unazad"));
+				break;
+
+			case 46: // Move Forward
+				Text = FText::FromString(TEXT("Kretanje naprijed"));
+				break;
+
+			case 47: // Music Volume
+				Text = FText::FromString(TEXT("Glasnoća muzike"));
+				break;
+
+			case 48: // PARTIAL VICTORY
+				Text = FText::FromString(TEXT("DJELOMIČNA POBJEDA"));
+				break;
+
+			case 49: // Pause
+				Text = FText::FromString(TEXT("Pauza"));
+				break;
+
+			case 50: // Play
+				Text = FText::FromString(TEXT("Igraj"));
+				break;
+
+			case 51: // Please wait
+				Text = FText::FromString(TEXT("Molimo pričekajte"));
+				break;
+
+			case 52: // Press a key...
+				Text = FText::FromString(TEXT("Pritisnite tipku..."));
+				break;
+
+			case 53: // Previous display settings restored.
+				Text = FText::FromString(TEXT("Prethodne postavke prikaza su vraćene."));
+				break;
+
+			case 54: // Protect the allied convoy!
+				Text = FText::FromString(TEXT("Zaštitite saveznički konvoj!"));
+				break;
+
+			case 55: // RETURN TO THE COMBAT AREA
+				Text = FText::FromString(TEXT("VRATITE SE U BORBENU ZONU"));
+				break;
+
+			case 56: // RMB
+				Text = FText::FromString(TEXT("RMB"));
+				break;
+
+			case 57: // Reload
+				Text = FText::FromString(TEXT("Punjenje municije"));
+				break;
+
+			case 58: // Reload at any supply post
+				Text = FText::FromString(TEXT("Dopunite municiju na bilo kojem opskrbnom punktu"));
+				break;
+
+			case 59: // Reset Section
+				Text = FText::FromString(TEXT("Vrati odjeljak na zadano"));
+				break;
+
+			case 60: // Resolution
+				Text = FText::FromString(TEXT("Rezolucija"));
+				break;
+
+			case 61: // Restart
+				Text = FText::FromString(TEXT("Ponovo pokreni"));
+				break;
+
+			case 62: // Resume
+				Text = FText::FromString(TEXT("Nastavi"));
+				break;
+
+			case 63: // Return to  Post to Reload
+				Text = FText::FromString(TEXT("Vratite se na opskrbni punkt da dopunite municiju"));
+				break;
+
+			case 64: // Revert
+				Text = FText::FromString(TEXT("Vrati promjene"));
+				break;
+
+			case 65: // SETTINGS
+				Text = FText::FromString(TEXT("POSTAVKE"));
+				break;
+
+			case 66: // Scope Zoom
+				Text = FText::FromString(TEXT("Uvećanje nišana"));
+				break;
+
+			case 67: // Section reset. Click Apply to save.
+				Text = FText::FromString(TEXT("Odjeljak je vraćen na zadano. Kliknite Primijeni da sačuvate."));
+				break;
+
+			case 68: // Select
+				Text = FText::FromString(TEXT("Odaberi"));
+				break;
+
+			case 69: // Settings
+				Text = FText::FromString(TEXT("Postavke"));
+				break;
+
+			case 70: // TARGET DESTROYED
+				Text = FText::FromString(TEXT("CILJ UNIŠTEN"));
+				break;
+
+			case 71: // This key is reserved or unsupported.
+				Text = FText::FromString(TEXT("Ova tipka je rezervisana ili nije podržana."));
+				break;
+
+			case 72: // Turn Left
+				Text = FText::FromString(TEXT("Skretanje lijevo"));
+				break;
+
+			case 73: // Turn Right
+				Text = FText::FromString(TEXT("Skretanje desno"));
+				break;
+
+			case 74: // Unlimited
+				Text = FText::FromString(TEXT("Neograničeno"));
+				break;
+
+			case 75: // Vertical Sync
+				Text = FText::FromString(TEXT("Vertikalna sinhronizacija"));
+				break;
+
+			case 76: // Window Mode
+				Text = FText::FromString(TEXT("Režim prozora"));
+				break;
+
+			case 77: // Windowed
+				Text = FText::FromString(TEXT("U prozoru"));
+				break;
+
+			case 78: // You betrayed your comrades
+				Text = FText::FromString(TEXT("Izdali ste svoje saborce"));
+				break;
+
+			case 79: // You betrayed your homeland
+				Text = FText::FromString(TEXT("Izdali ste svoju domovinu"));
+				break;
+
+			case 80: // You failed to protect your allies.
+				Text = FText::FromString(TEXT("Niste uspjeli zaštititi svoje saveznike."));
+				break;
+
+			case 81: // You failed to protect yourself and your allies.
+				Text = FText::FromString(TEXT("Niste uspjeli zaštititi sebe i svoje saveznike."));
+				break;
+
+			case 82: // You fled the battlefield! You are a deserter! Your actions cost your allies their lives!
+				Text = FText::FromString(TEXT("Pobjegli ste s bojišta! Vi ste dezerter! Vaši postupci su koštali vaše saveznike života!\nNijedna saveznička jedinica nije preživjela operaciju"));
+				break;
+
+			case 83: // You survived and escorted the remaining allied units to safety
+				Text = FText::FromString(TEXT("Preživjeli ste i otpratili preostale savezničke jedinice na sigurno"));
+				break;
+
+			case 84: // You survived and successfully protected all allied units
+				Text = FText::FromString(TEXT("Preživjeli ste i uspješno zaštitili sve savezničke jedinice"));
+				break;
+
+			case 85: // H — Toggle Controls Help
+				Text = FText::FromString(TEXT("H — Prikaži / sakrij pomoć za kontrole\nLMB — Pucaj iz glavnog topa\nSpace — Lansiraj raketu\nR — Uključi / isključi punjenje raketa\nF — Zaključaj / otključaj cilj (pogled kroz nišan)"));
+				break;
+
+			case 86: // Left Shift — Toggle Scope View
+				Text = FText::FromString(TEXT("Left Shift — Uključi / isključi pogled kroz nišan\nDrži C — Slobodan pogled (vanjski pogled)\nZ — Promijeni uvećanje\nDrži RMB — Uvećaj (pogled kroz nišan)"));
+				break;
+
+			case 87: // W — Move Forward
+				Text = FText::FromString(TEXT("W — Kretanje naprijed\nS — Kočenje / vožnja unazad\nA / D — Skretanje lijevo / desno\nMiš — Nišanjenje / osvrtanje"));
+				break;
+
+			case 88: // Scope zoom
+				Text = FText::FromString(TEXT("Uvećanje nišana"));
+				break;
+
+			case 89: // Fire cannon
+				Text = FText::FromString(TEXT("Pucanje iz topa"));
+				break;
+
+			case 90: // Launch missile
+				Text = FText::FromString(TEXT("Lansiranje rakete"));
+				break;
+
+			case 91: // Move forward
+				Text = FText::FromString(TEXT("Kretanje naprijed"));
+				break;
+
+			case 92: // Turn left
+				Text = FText::FromString(TEXT("Skretanje lijevo"));
+				break;
+
+			case 93: // Turn right
+				Text = FText::FromString(TEXT("Skretanje desno"));
+				break;
+
+			case 94: // Switch camera / Zoom in
+				Text = FText::FromString(TEXT("Promjena kamere / Uvećanje"));
+				break;
+
+			case 95: // Free look
+				Text = FText::FromString(TEXT("Slobodan pogled"));
+				break;
+
+			case 96: // Lock target
+				Text = FText::FromString(TEXT("Zaključavanje cilja"));
+				break;
+
+			}
+			break;
+
+		case 8: // PT
+			switch (TextIndex)
+			{
+			case 0: // APEX BARRAGE
+				Text = FText::FromString(TEXT("APEX BARRAGE"));
+				break;
+
+			case 1: // Aim
+				Text = FText::FromString(TEXT("Apontar"));
+				break;
+
+			case 2: // Apply
+				Text = FText::FromString(TEXT("Aplicar"));
+				break;
+
+			case 3: // Audio
+				Text = FText::FromString(TEXT("Áudio"));
+				break;
+
+			case 4: // Back
+				Text = FText::FromString(TEXT("Voltar"));
+				break;
+
+			case 5: // Borderless (Desktop Resolution)
+				Text = FText::FromString(TEXT("Sem margens (resolução do ambiente de trabalho)"));
+				break;
+
+			case 6: // Brake
+				Text = FText::FromString(TEXT("Travar"));
+				break;
+
+			case 7: // CONTROLS:
+				Text = FText::FromString(TEXT("CONTROLOS:"));
+				break;
+
+			case 8: // Click Apply to save volume settings.
+				Text = FText::FromString(TEXT("Clique em Aplicar para guardar as definições de volume."));
+				break;
+
+			case 9: // Click Apply to save your bindings.
+				Text = FText::FromString(TEXT("Clique em Aplicar para guardar as teclas atribuídas."));
+				break;
+
+			case 10: // Click Apply to save your changes.
+				Text = FText::FromString(TEXT("Clique em Aplicar para guardar as alterações."));
+				break;
+
+			case 11: // Click Apply to save your language.
+				Text = FText::FromString(TEXT("Clique em Aplicar para guardar o idioma selecionado."));
+				break;
+
+			case 12: // Click a binding, then press a key. Esc cancels. Defaults are on the right.
+				Text = FText::FromString(TEXT("Clique numa tecla atribuída e prima uma nova tecla. Esc cancela. As teclas predefinidas estão à direita."));
+				break;
+
+			case 13: // Confirm display changes within 15 seconds.
+				Text = FText::FromString(TEXT("Confirme as alterações de imagem em 15 segundos."));
+				break;
+
+			case 14: // Controls
+				Text = FText::FromString(TEXT("Controlos"));
+				break;
+
+			case 15: // Controls Help
+				Text = FText::FromString(TEXT("Ajuda dos controlos"));
+				break;
+
+			case 16: // Could not open the main menu.
+				Text = FText::FromString(TEXT("Não foi possível abrir o menu principal."));
+				break;
+
+			case 17: // Could not save settings.
+				Text = FText::FromString(TEXT("Não foi possível guardar as definições."));
+				break;
+
+			case 18: // Current: {0}
+				Text = FText::FromString(TEXT("Atual: {0}"));
+				break;
+
+			case 19: // Display
+				Text = FText::FromString(TEXT("Imagem"));
+				break;
+
+			case 20: // Effects Volume
+				Text = FText::FromString(TEXT("Volume dos efeitos"));
+				break;
+
+			case 21: // Exit
+				Text = FText::FromString(TEXT("Sair"));
+				break;
+
+			case 22: // FULL VICTORY
+				Text = FText::FromString(TEXT("VITÓRIA TOTAL"));
+				break;
+
+			case 23: // Fire Cannon
+				Text = FText::FromString(TEXT("Disparar canhão"));
+				break;
+
+			case 24: // Frame Rate Limit
+				Text = FText::FromString(TEXT("Limite de fotogramas"));
+				break;
+
+			case 25: // Free Look
+				Text = FText::FromString(TEXT("Olhar livre"));
+				break;
+
+			case 26: // Fullscreen
+				Text = FText::FromString(TEXT("Ecrã inteiro"));
+				break;
+
+			case 27: // Graphics Quality
+				Text = FText::FromString(TEXT("Qualidade gráfica"));
+				break;
+
+			case 28: // High
+				Text = FText::FromString(TEXT("Alta"));
+				break;
+
+			case 29: // Keep
+				Text = FText::FromString(TEXT("Manter"));
+				break;
+
+			case 30: // Keep these display settings?
+				Text = FText::FromString(TEXT("Manter estas definições de imagem?"));
+				break;
+
+			case 31: // Keep these display settings? Reverting in {0} seconds.
+				Text = FText::FromString(TEXT("Manter estas definições de imagem? A reverter em {0} segundos."));
+				break;
+
+			case 32: // Key {0} is already in use.
+				Text = FText::FromString(TEXT("A tecla {0} já está atribuída."));
+				break;
+
+			case 33: // LMB
+				Text = FText::FromString(TEXT("LMB"));
+				break;
+
+			case 34: // Language
+				Text = FText::FromString(TEXT("Idioma"));
+				break;
+
+			case 35: // Launch Missile
+				Text = FText::FromString(TEXT("Lançar míssil"));
+				break;
+
+			case 36: // Loading...
+				Text = FText::FromString(TEXT("A carregar..."));
+				break;
+
+			case 37: // Lock Target
+				Text = FText::FromString(TEXT("Fixar alvo"));
+				break;
+
+			case 38: // Low
+				Text = FText::FromString(TEXT("Baixa"));
+				break;
+
+			case 39: // MISSION FAILED
+				Text = FText::FromString(TEXT("MISSÃO FALHADA"));
+				break;
+
+			case 40: // MMB
+				Text = FText::FromString(TEXT("MMB"));
+				break;
+
+			case 41: // Main Menu
+				Text = FText::FromString(TEXT("Menu principal"));
+				break;
+
+			case 42: // Main menu class is not assigned.
+				Text = FText::FromString(TEXT("A classe do menu principal não está atribuída."));
+				break;
+
+			case 43: // Master Volume
+				Text = FText::FromString(TEXT("Volume geral"));
+				break;
+
+			case 44: // Medium
+				Text = FText::FromString(TEXT("Média"));
+				break;
+
+			case 45: // Move Backward
+				Text = FText::FromString(TEXT("Recuar"));
+				break;
+
+			case 46: // Move Forward
+				Text = FText::FromString(TEXT("Avançar"));
+				break;
+
+			case 47: // Music Volume
+				Text = FText::FromString(TEXT("Volume da música"));
+				break;
+
+			case 48: // PARTIAL VICTORY
+				Text = FText::FromString(TEXT("VITÓRIA PARCIAL"));
+				break;
+
+			case 49: // Pause
+				Text = FText::FromString(TEXT("Pausa"));
+				break;
+
+			case 50: // Play
+				Text = FText::FromString(TEXT("Jogar"));
+				break;
+
+			case 51: // Please wait
+				Text = FText::FromString(TEXT("Aguarde, por favor"));
+				break;
+
+			case 52: // Press a key...
+				Text = FText::FromString(TEXT("Prima uma tecla..."));
+				break;
+
+			case 53: // Previous display settings restored.
+				Text = FText::FromString(TEXT("As definições de imagem anteriores foram restauradas."));
+				break;
+
+			case 54: // Protect the allied convoy!
+				Text = FText::FromString(TEXT("Protege o comboio aliado!"));
+				break;
+
+			case 55: // RETURN TO THE COMBAT AREA
+				Text = FText::FromString(TEXT("REGRESSA À ZONA DE COMBATE"));
+				break;
+
+			case 56: // RMB
+				Text = FText::FromString(TEXT("RMB"));
+				break;
+
+			case 57: // Reload
+				Text = FText::FromString(TEXT("Recarregar"));
+				break;
+
+			case 58: // Reload at any supply post
+				Text = FText::FromString(TEXT("Reabastece as munições em qualquer posto de abastecimento"));
+				break;
+
+			case 59: // Reset Section
+				Text = FText::FromString(TEXT("Repor secção"));
+				break;
+
+			case 60: // Resolution
+				Text = FText::FromString(TEXT("Resolução"));
+				break;
+
+			case 61: // Restart
+				Text = FText::FromString(TEXT("Reiniciar"));
+				break;
+
+			case 62: // Resume
+				Text = FText::FromString(TEXT("Continuar"));
+				break;
+
+			case 63: // Return to  Post to Reload
+				Text = FText::FromString(TEXT("Regressa ao posto para reabastecer as munições"));
+				break;
+
+			case 64: // Revert
+				Text = FText::FromString(TEXT("Reverter"));
+				break;
+
+			case 65: // SETTINGS
+				Text = FText::FromString(TEXT("DEFINIÇÕES"));
+				break;
+
+			case 66: // Scope Zoom
+				Text = FText::FromString(TEXT("Zoom da mira"));
+				break;
+
+			case 67: // Section reset. Click Apply to save.
+				Text = FText::FromString(TEXT("Secção reposta. Clique em Aplicar para guardar."));
+				break;
+
+			case 68: // Select
+				Text = FText::FromString(TEXT("Selecionar"));
+				break;
+
+			case 69: // Settings
+				Text = FText::FromString(TEXT("Definições"));
+				break;
+
+			case 70: // TARGET DESTROYED
+				Text = FText::FromString(TEXT("ALVO DESTRUÍDO"));
+				break;
+
+			case 71: // This key is reserved or unsupported.
+				Text = FText::FromString(TEXT("Esta tecla está reservada ou não é suportada."));
+				break;
+
+			case 72: // Turn Left
+				Text = FText::FromString(TEXT("Virar à esquerda"));
+				break;
+
+			case 73: // Turn Right
+				Text = FText::FromString(TEXT("Virar à direita"));
+				break;
+
+			case 74: // Unlimited
+				Text = FText::FromString(TEXT("Sem limite"));
+				break;
+
+			case 75: // Vertical Sync
+				Text = FText::FromString(TEXT("Sincronização vertical"));
+				break;
+
+			case 76: // Window Mode
+				Text = FText::FromString(TEXT("Modo de janela"));
+				break;
+
+			case 77: // Windowed
+				Text = FText::FromString(TEXT("Em janela"));
+				break;
+
+			case 78: // You betrayed your comrades
+				Text = FText::FromString(TEXT("Traíste os teus camaradas"));
+				break;
+
+			case 79: // You betrayed your homeland
+				Text = FText::FromString(TEXT("Traíste a tua pátria"));
+				break;
+
+			case 80: // You failed to protect your allies.
+				Text = FText::FromString(TEXT("Não conseguiste proteger os teus aliados."));
+				break;
+
+			case 81: // You failed to protect yourself and your allies.
+				Text = FText::FromString(TEXT("Não conseguiste proteger-te a ti nem aos teus aliados."));
+				break;
+
+			case 82: // You fled the battlefield! You are a deserter! Your actions cost your allies their lives!
+				Text = FText::FromString(TEXT("Fugiste do campo de batalha! És um desertor! As tuas ações custaram a vida aos teus aliados!\nNenhuma unidade aliada sobreviveu à operação"));
+				break;
+
+			case 83: // You survived and escorted the remaining allied units to safety
+				Text = FText::FromString(TEXT("Sobreviveste e escoltaste as restantes unidades aliadas até um local seguro"));
+				break;
+
+			case 84: // You survived and successfully protected all allied units
+				Text = FText::FromString(TEXT("Sobreviveste e protegeste todas as unidades aliadas"));
+				break;
+
+			case 85: // H — Toggle Controls Help
+				Text = FText::FromString(TEXT("H — Mostrar / ocultar ajuda dos controlos\nLMB — Disparar arma principal\nSpace — Lançar míssil\nR — Ativar / desativar recarga de mísseis\nF — Fixar / libertar alvo (vista da mira)"));
+				break;
+
+			case 86: // Left Shift — Toggle Scope View
+				Text = FText::FromString(TEXT("Left Shift — Ativar / desativar vista da mira\nManter C — Olhar livre (vista exterior)\nZ — Alternar zoom\nManter RMB — Ampliar (vista da mira)"));
+				break;
+
+			case 87: // W — Move Forward
+				Text = FText::FromString(TEXT("W — Avançar\nS — Travar / recuar\nA / D — Virar à esquerda / direita\nRato — Apontar / olhar em redor"));
+				break;
+
+			case 88: // Scope zoom
+				Text = FText::FromString(TEXT("Zoom da mira"));
+				break;
+
+			case 89: // Fire cannon
+				Text = FText::FromString(TEXT("Disparar canhão"));
+				break;
+
+			case 90: // Launch missile
+				Text = FText::FromString(TEXT("Lançar míssil"));
+				break;
+
+			case 91: // Move forward
+				Text = FText::FromString(TEXT("Avançar"));
+				break;
+
+			case 92: // Turn left
+				Text = FText::FromString(TEXT("Virar à esquerda"));
+				break;
+
+			case 93: // Turn right
+				Text = FText::FromString(TEXT("Virar à direita"));
+				break;
+
+			case 94: // Switch camera / Zoom in
+				Text = FText::FromString(TEXT("Mudar câmara / Ampliar"));
+				break;
+
+			case 95: // Free look
+				Text = FText::FromString(TEXT("Olhar livre"));
+				break;
+
+			case 96: // Lock target
+				Text = FText::FromString(TEXT("Fixar alvo"));
+				break;
+
+			}
+			break;
+
+		case 9: // SQ
+			switch (TextIndex)
+			{
+			case 0: // APEX BARRAGE
+				Text = FText::FromString(TEXT("APEX BARRAGE"));
+				break;
+
+			case 1: // Aim
+				Text = FText::FromString(TEXT("Shënjestro"));
+				break;
+
+			case 2: // Apply
+				Text = FText::FromString(TEXT("Zbato"));
+				break;
+
+			case 3: // Audio
+				Text = FText::FromString(TEXT("Zëri"));
+				break;
+
+			case 4: // Back
+				Text = FText::FromString(TEXT("Kthehu"));
+				break;
+
+			case 5: // Borderless (Desktop Resolution)
+				Text = FText::FromString(TEXT("Pa kornizë (rezolucioni i desktopit)"));
+				break;
+
+			case 6: // Brake
+				Text = FText::FromString(TEXT("Freno"));
+				break;
+
+			case 7: // CONTROLS:
+				Text = FText::FromString(TEXT("KONTROLLET:"));
+				break;
+
+			case 8: // Click Apply to save volume settings.
+				Text = FText::FromString(TEXT("Kliko Zbato për të ruajtur cilësimet e volumit."));
+				break;
+
+			case 9: // Click Apply to save your bindings.
+				Text = FText::FromString(TEXT("Kliko Zbato për të ruajtur tastet e caktuara."));
+				break;
+
+			case 10: // Click Apply to save your changes.
+				Text = FText::FromString(TEXT("Kliko Zbato për të ruajtur ndryshimet."));
+				break;
+
+			case 11: // Click Apply to save your language.
+				Text = FText::FromString(TEXT("Kliko Zbato për të ruajtur gjuhën e zgjedhur."));
+				break;
+
+			case 12: // Click a binding, then press a key. Esc cancels. Defaults are on the right.
+				Text = FText::FromString(TEXT("Kliko një tast të caktuar, pastaj shtyp një tast të ri. Esc anulon. Tastet e parazgjedhura janë djathtas."));
+				break;
+
+			case 13: // Confirm display changes within 15 seconds.
+				Text = FText::FromString(TEXT("Konfirmo ndryshimet e ekranit brenda 15 sekondave."));
+				break;
+
+			case 14: // Controls
+				Text = FText::FromString(TEXT("Kontrollet"));
+				break;
+
+			case 15: // Controls Help
+				Text = FText::FromString(TEXT("Ndihmë për kontrollet"));
+				break;
+
+			case 16: // Could not open the main menu.
+				Text = FText::FromString(TEXT("Nuk u hap menyja kryesore."));
+				break;
+
+			case 17: // Could not save settings.
+				Text = FText::FromString(TEXT("Nuk u ruajtën cilësimet."));
+				break;
+
+			case 18: // Current: {0}
+				Text = FText::FromString(TEXT("Aktualisht: {0}"));
+				break;
+
+			case 19: // Display
+				Text = FText::FromString(TEXT("Ekrani"));
+				break;
+
+			case 20: // Effects Volume
+				Text = FText::FromString(TEXT("Volumi i efekteve"));
+				break;
+
+			case 21: // Exit
+				Text = FText::FromString(TEXT("Dil"));
+				break;
+
+			case 22: // FULL VICTORY
+				Text = FText::FromString(TEXT("FITORE E PLOTË"));
+				break;
+
+			case 23: // Fire Cannon
+				Text = FText::FromString(TEXT("Qëllo me top"));
+				break;
+
+			case 24: // Frame Rate Limit
+				Text = FText::FromString(TEXT("Kufiri i kuadrove për sekondë"));
+				break;
+
+			case 25: // Free Look
+				Text = FText::FromString(TEXT("Vështrim i lirë"));
+				break;
+
+			case 26: // Fullscreen
+				Text = FText::FromString(TEXT("Ekran i plotë"));
+				break;
+
+			case 27: // Graphics Quality
+				Text = FText::FromString(TEXT("Cilësia grafike"));
+				break;
+
+			case 28: // High
+				Text = FText::FromString(TEXT("E lartë"));
+				break;
+
+			case 29: // Keep
+				Text = FText::FromString(TEXT("Mbaj"));
+				break;
+
+			case 30: // Keep these display settings?
+				Text = FText::FromString(TEXT("T'i mbash këto cilësime të ekranit?"));
+				break;
+
+			case 31: // Keep these display settings? Reverting in {0} seconds.
+				Text = FText::FromString(TEXT("T'i mbash këto cilësime të ekranit? Rikthim pas {0} sekondash."));
+				break;
+
+			case 32: // Key {0} is already in use.
+				Text = FText::FromString(TEXT("Tasti {0} është tashmë i caktuar."));
+				break;
+
+			case 33: // LMB
+				Text = FText::FromString(TEXT("LMB"));
+				break;
+
+			case 34: // Language
+				Text = FText::FromString(TEXT("Gjuha"));
+				break;
+
+			case 35: // Launch Missile
+				Text = FText::FromString(TEXT("Lësho raketën"));
+				break;
+
+			case 36: // Loading...
+				Text = FText::FromString(TEXT("Duke ngarkuar..."));
+				break;
+
+			case 37: // Lock Target
+				Text = FText::FromString(TEXT("Kyç objektivin"));
+				break;
+
+			case 38: // Low
+				Text = FText::FromString(TEXT("E ulët"));
+				break;
+
+			case 39: // MISSION FAILED
+				Text = FText::FromString(TEXT("MISIONI DËSHTOI"));
+				break;
+
+			case 40: // MMB
+				Text = FText::FromString(TEXT("MMB"));
+				break;
+
+			case 41: // Main Menu
+				Text = FText::FromString(TEXT("Menyja kryesore"));
+				break;
+
+			case 42: // Main menu class is not assigned.
+				Text = FText::FromString(TEXT("Klasa e menysë kryesore nuk është caktuar."));
+				break;
+
+			case 43: // Master Volume
+				Text = FText::FromString(TEXT("Volumi kryesor"));
+				break;
+
+			case 44: // Medium
+				Text = FText::FromString(TEXT("Mesatare"));
+				break;
+
+			case 45: // Move Backward
+				Text = FText::FromString(TEXT("Lëviz prapa"));
+				break;
+
+			case 46: // Move Forward
+				Text = FText::FromString(TEXT("Lëviz përpara"));
+				break;
+
+			case 47: // Music Volume
+				Text = FText::FromString(TEXT("Volumi i muzikës"));
+				break;
+
+			case 48: // PARTIAL VICTORY
+				Text = FText::FromString(TEXT("FITORE E PJESSHME"));
+				break;
+
+			case 49: // Pause
+				Text = FText::FromString(TEXT("Pauzë"));
+				break;
+
+			case 50: // Play
+				Text = FText::FromString(TEXT("Luaj"));
+				break;
+
+			case 51: // Please wait
+				Text = FText::FromString(TEXT("Ju lutemi prisni"));
+				break;
+
+			case 52: // Press a key...
+				Text = FText::FromString(TEXT("Shtyp një tast..."));
+				break;
+
+			case 53: // Previous display settings restored.
+				Text = FText::FromString(TEXT("U rikthyen cilësimet e mëparshme të ekranit."));
+				break;
+
+			case 54: // Protect the allied convoy!
+				Text = FText::FromString(TEXT("Mbro autokolonën aleate!"));
+				break;
+
+			case 55: // RETURN TO THE COMBAT AREA
+				Text = FText::FromString(TEXT("KTHEHU NË ZONËN E LUFTIMIT"));
+				break;
+
+			case 56: // RMB
+				Text = FText::FromString(TEXT("RMB"));
+				break;
+
+			case 57: // Reload
+				Text = FText::FromString(TEXT("Rimbush"));
+				break;
+
+			case 58: // Reload at any supply post
+				Text = FText::FromString(TEXT("Rimbush municionin në çdo pikë furnizimi"));
+				break;
+
+			case 59: // Reset Section
+				Text = FText::FromString(TEXT("Rivendos seksionin"));
+				break;
+
+			case 60: // Resolution
+				Text = FText::FromString(TEXT("Rezolucioni"));
+				break;
+
+			case 61: // Restart
+				Text = FText::FromString(TEXT("Rifillo"));
+				break;
+
+			case 62: // Resume
+				Text = FText::FromString(TEXT("Vazhdo"));
+				break;
+
+			case 63: // Return to  Post to Reload
+				Text = FText::FromString(TEXT("Kthehu te pika e furnizimit për të rimbushur municionin"));
+				break;
+
+			case 64: // Revert
+				Text = FText::FromString(TEXT("Rikthe"));
+				break;
+
+			case 65: // SETTINGS
+				Text = FText::FromString(TEXT("CILËSIMET"));
+				break;
+
+			case 66: // Scope Zoom
+				Text = FText::FromString(TEXT("Zmadhimi i shënjestrës"));
+				break;
+
+			case 67: // Section reset. Click Apply to save.
+				Text = FText::FromString(TEXT("Seksioni u rivendos. Kliko Zbato për ta ruajtur."));
+				break;
+
+			case 68: // Select
+				Text = FText::FromString(TEXT("Zgjidh"));
+				break;
+
+			case 69: // Settings
+				Text = FText::FromString(TEXT("Cilësimet"));
+				break;
+
+			case 70: // TARGET DESTROYED
+				Text = FText::FromString(TEXT("OBJEKTIVI U SHKATËRRUA"));
+				break;
+
+			case 71: // This key is reserved or unsupported.
+				Text = FText::FromString(TEXT("Ky tast është i rezervuar ose nuk mbështetet."));
+				break;
+
+			case 72: // Turn Left
+				Text = FText::FromString(TEXT("Kthehu majtas"));
+				break;
+
+			case 73: // Turn Right
+				Text = FText::FromString(TEXT("Kthehu djathtas"));
+				break;
+
+			case 74: // Unlimited
+				Text = FText::FromString(TEXT("Pa kufi"));
+				break;
+
+			case 75: // Vertical Sync
+				Text = FText::FromString(TEXT("Sinkronizimi vertikal"));
+				break;
+
+			case 76: // Window Mode
+				Text = FText::FromString(TEXT("Mënyra e dritares"));
+				break;
+
+			case 77: // Windowed
+				Text = FText::FromString(TEXT("Në dritare"));
+				break;
+
+			case 78: // You betrayed your comrades
+				Text = FText::FromString(TEXT("I tradhtove shokët e armëve"));
+				break;
+
+			case 79: // You betrayed your homeland
+				Text = FText::FromString(TEXT("E tradhtove atdheun tënd"));
+				break;
+
+			case 80: // You failed to protect your allies.
+				Text = FText::FromString(TEXT("Nuk arrite t'i mbrosh aleatët e tu."));
+				break;
+
+			case 81: // You failed to protect yourself and your allies.
+				Text = FText::FromString(TEXT("Nuk arrite të mbrosh veten dhe aleatët e tu."));
+				break;
+
+			case 82: // You fled the battlefield! You are a deserter! Your actions cost your allies their lives!
+				Text = FText::FromString(TEXT("U largove nga fusha e betejës! Je dezertor! Veprimet e tua u kushtuan jetën aleatëve të tu!\nAsnjë njësi aleate nuk i mbijetoi operacionit"));
+				break;
+
+			case 83: // You survived and escorted the remaining allied units to safety
+				Text = FText::FromString(TEXT("Mbijetove dhe shoqërove njësitë aleate të mbetura drejt sigurisë"));
+				break;
+
+			case 84: // You survived and successfully protected all allied units
+				Text = FText::FromString(TEXT("Mbijetove dhe mbrojte me sukses të gjitha njësitë aleate"));
+				break;
+
+			case 85: // H — Toggle Controls Help
+				Text = FText::FromString(TEXT("H — Shfaq / fshih ndihmën për kontrollet\nLMB — Qëllo me topin kryesor\nSpace — Lësho raketën\nR — Aktivizo / çaktivizo rimbushjen e raketave\nF — Kyç / çkyç objektivin (pamja e shënjestrës)"));
+				break;
+
+			case 86: // Left Shift — Toggle Scope View
+				Text = FText::FromString(TEXT("Left Shift — Aktivizo / çaktivizo pamjen e shënjestrës\nMbaj C — Vështrim i lirë (pamja e jashtme)\nZ — Ndrysho zmadhimin\nMbaj RMB — Zmadho (pamja e shënjestrës)"));
+				break;
+
+			case 87: // W — Move Forward
+				Text = FText::FromString(TEXT("W — Lëviz përpara\nS — Freno / lëviz prapa\nA / D — Kthehu majtas / djathtas\nMausi — Shënjestro / shiko përreth"));
+				break;
+
+			case 88: // Scope zoom
+				Text = FText::FromString(TEXT("Zmadhimi i shënjestrës"));
+				break;
+
+			case 89: // Fire cannon
+				Text = FText::FromString(TEXT("Qëllo me top"));
+				break;
+
+			case 90: // Launch missile
+				Text = FText::FromString(TEXT("Lësho raketën"));
+				break;
+
+			case 91: // Move forward
+				Text = FText::FromString(TEXT("Lëviz përpara"));
+				break;
+
+			case 92: // Turn left
+				Text = FText::FromString(TEXT("Kthehu majtas"));
+				break;
+
+			case 93: // Turn right
+				Text = FText::FromString(TEXT("Kthehu djathtas"));
+				break;
+
+			case 94: // Switch camera / Zoom in
+				Text = FText::FromString(TEXT("Ndrysho kamerën / Zmadho"));
+				break;
+
+			case 95: // Free look
+				Text = FText::FromString(TEXT("Vështrim i lirë"));
+				break;
+
+			case 96: // Lock target
+				Text = FText::FromString(TEXT("Kyç objektivin"));
+				break;
+
+			}
+			break;
+
+		case 10: // SK
+			switch (TextIndex)
+			{
+			case 0: // APEX BARRAGE
+				Text = FText::FromString(TEXT("APEX BARRAGE"));
+				break;
+
+			case 1: // Aim
+				Text = FText::FromString(TEXT("Mierenie"));
+				break;
+
+			case 2: // Apply
+				Text = FText::FromString(TEXT("Použiť"));
+				break;
+
+			case 3: // Audio
+				Text = FText::FromString(TEXT("Zvuk"));
+				break;
+
+			case 4: // Back
+				Text = FText::FromString(TEXT("Späť"));
+				break;
+
+			case 5: // Borderless (Desktop Resolution)
+				Text = FText::FromString(TEXT("Bez okrajov (rozlíšenie pracovnej plochy)"));
+				break;
+
+			case 6: // Brake
+				Text = FText::FromString(TEXT("Brzdenie"));
+				break;
+
+			case 7: // CONTROLS:
+				Text = FText::FromString(TEXT("OVLÁDANIE:"));
+				break;
+
+			case 8: // Click Apply to save volume settings.
+				Text = FText::FromString(TEXT("Kliknutím na Použiť uložíte nastavenia hlasitosti."));
+				break;
+
+			case 9: // Click Apply to save your bindings.
+				Text = FText::FromString(TEXT("Kliknutím na Použiť uložíte priradenia klávesov."));
+				break;
+
+			case 10: // Click Apply to save your changes.
+				Text = FText::FromString(TEXT("Kliknutím na Použiť uložíte zmeny."));
+				break;
+
+			case 11: // Click Apply to save your language.
+				Text = FText::FromString(TEXT("Kliknutím na Použiť uložíte zvolený jazyk."));
+				break;
+
+			case 12: // Click a binding, then press a key. Esc cancels. Defaults are on the right.
+				Text = FText::FromString(TEXT("Kliknite na priradený kláves a stlačte nový. Esc zruší zmenu. Predvolené klávesy sú vpravo."));
+				break;
+
+			case 13: // Confirm display changes within 15 seconds.
+				Text = FText::FromString(TEXT("Potvrďte zmeny zobrazenia do 15 sekúnd."));
+				break;
+
+			case 14: // Controls
+				Text = FText::FromString(TEXT("Ovládanie"));
+				break;
+
+			case 15: // Controls Help
+				Text = FText::FromString(TEXT("Pomoc s ovládaním"));
+				break;
+
+			case 16: // Could not open the main menu.
+				Text = FText::FromString(TEXT("Hlavné menu sa nepodarilo otvoriť."));
+				break;
+
+			case 17: // Could not save settings.
+				Text = FText::FromString(TEXT("Nastavenia sa nepodarilo uložiť."));
+				break;
+
+			case 18: // Current: {0}
+				Text = FText::FromString(TEXT("Aktuálne: {0}"));
+				break;
+
+			case 19: // Display
+				Text = FText::FromString(TEXT("Zobrazenie"));
+				break;
+
+			case 20: // Effects Volume
+				Text = FText::FromString(TEXT("Hlasitosť efektov"));
+				break;
+
+			case 21: // Exit
+				Text = FText::FromString(TEXT("Ukončiť"));
+				break;
+
+			case 22: // FULL VICTORY
+				Text = FText::FromString(TEXT("ÚPLNÉ VÍŤAZSTVO"));
+				break;
+
+			case 23: // Fire Cannon
+				Text = FText::FromString(TEXT("Streľba z kanóna"));
+				break;
+
+			case 24: // Frame Rate Limit
+				Text = FText::FromString(TEXT("Limit snímkovej frekvencie"));
+				break;
+
+			case 25: // Free Look
+				Text = FText::FromString(TEXT("Voľný pohľad"));
+				break;
+
+			case 26: // Fullscreen
+				Text = FText::FromString(TEXT("Celá obrazovka"));
+				break;
+
+			case 27: // Graphics Quality
+				Text = FText::FromString(TEXT("Kvalita grafiky"));
+				break;
+
+			case 28: // High
+				Text = FText::FromString(TEXT("Vysoká"));
+				break;
+
+			case 29: // Keep
+				Text = FText::FromString(TEXT("Ponechať"));
+				break;
+
+			case 30: // Keep these display settings?
+				Text = FText::FromString(TEXT("Ponechať tieto nastavenia zobrazenia?"));
+				break;
+
+			case 31: // Keep these display settings? Reverting in {0} seconds.
+				Text = FText::FromString(TEXT("Ponechať tieto nastavenia zobrazenia? Obnovenie o {0} sekúnd."));
+				break;
+
+			case 32: // Key {0} is already in use.
+				Text = FText::FromString(TEXT("Kláves {0} sa už používa."));
+				break;
+
+			case 33: // LMB
+				Text = FText::FromString(TEXT("LMB"));
+				break;
+
+			case 34: // Language
+				Text = FText::FromString(TEXT("Jazyk"));
+				break;
+
+			case 35: // Launch Missile
+				Text = FText::FromString(TEXT("Odpálenie rakety"));
+				break;
+
+			case 36: // Loading...
+				Text = FText::FromString(TEXT("Načítava sa..."));
+				break;
+
+			case 37: // Lock Target
+				Text = FText::FromString(TEXT("Zamknutie cieľa"));
+				break;
+
+			case 38: // Low
+				Text = FText::FromString(TEXT("Nízka"));
+				break;
+
+			case 39: // MISSION FAILED
+				Text = FText::FromString(TEXT("MISIA ZLYHALA"));
+				break;
+
+			case 40: // MMB
+				Text = FText::FromString(TEXT("MMB"));
+				break;
+
+			case 41: // Main Menu
+				Text = FText::FromString(TEXT("Hlavné menu"));
+				break;
+
+			case 42: // Main menu class is not assigned.
+				Text = FText::FromString(TEXT("Trieda hlavného menu nie je priradená."));
+				break;
+
+			case 43: // Master Volume
+				Text = FText::FromString(TEXT("Celková hlasitosť"));
+				break;
+
+			case 44: // Medium
+				Text = FText::FromString(TEXT("Stredná"));
+				break;
+
+			case 45: // Move Backward
+				Text = FText::FromString(TEXT("Pohyb dozadu"));
+				break;
+
+			case 46: // Move Forward
+				Text = FText::FromString(TEXT("Pohyb dopredu"));
+				break;
+
+			case 47: // Music Volume
+				Text = FText::FromString(TEXT("Hlasitosť hudby"));
+				break;
+
+			case 48: // PARTIAL VICTORY
+				Text = FText::FromString(TEXT("ČIASTOČNÉ VÍŤAZSTVO"));
+				break;
+
+			case 49: // Pause
+				Text = FText::FromString(TEXT("Pauza"));
+				break;
+
+			case 50: // Play
+				Text = FText::FromString(TEXT("Hrať"));
+				break;
+
+			case 51: // Please wait
+				Text = FText::FromString(TEXT("Čakajte, prosím"));
+				break;
+
+			case 52: // Press a key...
+				Text = FText::FromString(TEXT("Stlačte kláves..."));
+				break;
+
+			case 53: // Previous display settings restored.
+				Text = FText::FromString(TEXT("Predchádzajúce nastavenia zobrazenia boli obnovené."));
+				break;
+
+			case 54: // Protect the allied convoy!
+				Text = FText::FromString(TEXT("Ochráň spojenecký konvoj!"));
+				break;
+
+			case 55: // RETURN TO THE COMBAT AREA
+				Text = FText::FromString(TEXT("VRÁŤ SA DO BOJOVEJ OBLASTI"));
+				break;
+
+			case 56: // RMB
+				Text = FText::FromString(TEXT("RMB"));
+				break;
+
+			case 57: // Reload
+				Text = FText::FromString(TEXT("Prebíjanie"));
+				break;
+
+			case 58: // Reload at any supply post
+				Text = FText::FromString(TEXT("Doplň muníciu na ľubovoľnom zásobovacom stanovišti"));
+				break;
+
+			case 59: // Reset Section
+				Text = FText::FromString(TEXT("Obnoviť sekciu"));
+				break;
+
+			case 60: // Resolution
+				Text = FText::FromString(TEXT("Rozlíšenie"));
+				break;
+
+			case 61: // Restart
+				Text = FText::FromString(TEXT("Reštartovať"));
+				break;
+
+			case 62: // Resume
+				Text = FText::FromString(TEXT("Pokračovať"));
+				break;
+
+			case 63: // Return to  Post to Reload
+				Text = FText::FromString(TEXT("Vráť sa na stanovište a doplň muníciu"));
+				break;
+
+			case 64: // Revert
+				Text = FText::FromString(TEXT("Vrátiť zmeny"));
+				break;
+
+			case 65: // SETTINGS
+				Text = FText::FromString(TEXT("NASTAVENIA"));
+				break;
+
+			case 66: // Scope Zoom
+				Text = FText::FromString(TEXT("Priblíženie zameriavača"));
+				break;
+
+			case 67: // Section reset. Click Apply to save.
+				Text = FText::FromString(TEXT("Sekcia bola obnovená. Kliknutím na Použiť uložíte zmeny."));
+				break;
+
+			case 68: // Select
+				Text = FText::FromString(TEXT("Vybrať"));
+				break;
+
+			case 69: // Settings
+				Text = FText::FromString(TEXT("Nastavenia"));
+				break;
+
+			case 70: // TARGET DESTROYED
+				Text = FText::FromString(TEXT("CIEĽ ZNIČENÝ"));
+				break;
+
+			case 71: // This key is reserved or unsupported.
+				Text = FText::FromString(TEXT("Tento kláves je vyhradený alebo nepodporovaný."));
+				break;
+
+			case 72: // Turn Left
+				Text = FText::FromString(TEXT("Zatáčanie doľava"));
+				break;
+
+			case 73: // Turn Right
+				Text = FText::FromString(TEXT("Zatáčanie doprava"));
+				break;
+
+			case 74: // Unlimited
+				Text = FText::FromString(TEXT("Bez obmedzenia"));
+				break;
+
+			case 75: // Vertical Sync
+				Text = FText::FromString(TEXT("Vertikálna synchronizácia"));
+				break;
+
+			case 76: // Window Mode
+				Text = FText::FromString(TEXT("Režim okna"));
+				break;
+
+			case 77: // Windowed
+				Text = FText::FromString(TEXT("V okne"));
+				break;
+
+			case 78: // You betrayed your comrades
+				Text = FText::FromString(TEXT("Zradil si svojich spolubojovníkov"));
+				break;
+
+			case 79: // You betrayed your homeland
+				Text = FText::FromString(TEXT("Zradil si svoju vlasť"));
+				break;
+
+			case 80: // You failed to protect your allies.
+				Text = FText::FromString(TEXT("Nedokázal si ochrániť svojich spojencov."));
+				break;
+
+			case 81: // You failed to protect yourself and your allies.
+				Text = FText::FromString(TEXT("Nedokázal si ochrániť seba ani svojich spojencov."));
+				break;
+
+			case 82: // You fled the battlefield! You are a deserter! Your actions cost your allies their lives!
+				Text = FText::FromString(TEXT("Utiekol si z bojiska! Si dezertér! Tvoje činy stáli tvojich spojencov život!\nOperáciu neprežila žiadna spojenecká jednotka"));
+				break;
+
+			case 83: // You survived and escorted the remaining allied units to safety
+				Text = FText::FromString(TEXT("Prežil si a odviedol zostávajúce spojenecké jednotky do bezpečia"));
+				break;
+
+			case 84: // You survived and successfully protected all allied units
+				Text = FText::FromString(TEXT("Prežil si a úspešne ochránil všetky spojenecké jednotky"));
+				break;
+
+			case 85: // H — Toggle Controls Help
+				Text = FText::FromString(TEXT("H — Zobraziť / skryť pomoc s ovládaním\nLMB — Streľba z hlavného kanóna\nSpace — Odpáliť raketu\nR — Zapnúť / vypnúť prebíjanie rakiet\nF — Zamknúť / odomknúť cieľ (pohľad cez zameriavač)"));
+				break;
+
+			case 86: // Left Shift — Toggle Scope View
+				Text = FText::FromString(TEXT("Left Shift — Zapnúť / vypnúť pohľad cez zameriavač\nDržať C — Voľný pohľad (vonkajší pohľad)\nZ — Prepnúť priblíženie\nDržať RMB — Priblížiť (pohľad cez zameriavač)"));
+				break;
+
+			case 87: // W — Move Forward
+				Text = FText::FromString(TEXT("W — Pohyb dopredu\nS — Brzdenie / cúvanie\nA / D — Zatáčanie doľava / doprava\nMyš — Mierenie / rozhliadanie"));
+				break;
+
+			case 88: // Scope zoom
+				Text = FText::FromString(TEXT("Priblíženie zameriavača"));
+				break;
+
+			case 89: // Fire cannon
+				Text = FText::FromString(TEXT("Streľba z kanóna"));
+				break;
+
+			case 90: // Launch missile
+				Text = FText::FromString(TEXT("Odpálenie rakety"));
+				break;
+
+			case 91: // Move forward
+				Text = FText::FromString(TEXT("Pohyb dopredu"));
+				break;
+
+			case 92: // Turn left
+				Text = FText::FromString(TEXT("Zatáčanie doľava"));
+				break;
+
+			case 93: // Turn right
+				Text = FText::FromString(TEXT("Zatáčanie doprava"));
+				break;
+
+			case 94: // Switch camera / Zoom in
+				Text = FText::FromString(TEXT("Zmena kamery / Priblíženie"));
+				break;
+
+			case 95: // Free look
+				Text = FText::FromString(TEXT("Voľný pohľad"));
+				break;
+
+			case 96: // Lock target
+				Text = FText::FromString(TEXT("Zamknutie cieľa"));
+				break;
+
+			}
+			break;
+
+		case 11: // CS
+			switch (TextIndex)
+			{
+			case 0: // APEX BARRAGE
+				Text = FText::FromString(TEXT("APEX BARRAGE"));
+				break;
+
+			case 1: // Aim
+				Text = FText::FromString(TEXT("Míření"));
+				break;
+
+			case 2: // Apply
+				Text = FText::FromString(TEXT("Použít"));
+				break;
+
+			case 3: // Audio
+				Text = FText::FromString(TEXT("Zvuk"));
+				break;
+
+			case 4: // Back
+				Text = FText::FromString(TEXT("Zpět"));
+				break;
+
+			case 5: // Borderless (Desktop Resolution)
+				Text = FText::FromString(TEXT("Bez okrajů (rozlišení plochy)"));
+				break;
+
+			case 6: // Brake
+				Text = FText::FromString(TEXT("Brzdění"));
+				break;
+
+			case 7: // CONTROLS:
+				Text = FText::FromString(TEXT("OVLÁDÁNÍ:"));
+				break;
+
+			case 8: // Click Apply to save volume settings.
+				Text = FText::FromString(TEXT("Kliknutím na Použít uložíte nastavení hlasitosti."));
+				break;
+
+			case 9: // Click Apply to save your bindings.
+				Text = FText::FromString(TEXT("Kliknutím na Použít uložíte přiřazení kláves."));
+				break;
+
+			case 10: // Click Apply to save your changes.
+				Text = FText::FromString(TEXT("Kliknutím na Použít uložíte změny."));
+				break;
+
+			case 11: // Click Apply to save your language.
+				Text = FText::FromString(TEXT("Kliknutím na Použít uložíte zvolený jazyk."));
+				break;
+
+			case 12: // Click a binding, then press a key. Esc cancels. Defaults are on the right.
+				Text = FText::FromString(TEXT("Klikněte na přiřazenou klávesu a stiskněte novou. Esc zruší změnu. Výchozí klávesy jsou vpravo."));
+				break;
+
+			case 13: // Confirm display changes within 15 seconds.
+				Text = FText::FromString(TEXT("Potvrďte změny zobrazení do 15 sekund."));
+				break;
+
+			case 14: // Controls
+				Text = FText::FromString(TEXT("Ovládání"));
+				break;
+
+			case 15: // Controls Help
+				Text = FText::FromString(TEXT("Nápověda k ovládání"));
+				break;
+
+			case 16: // Could not open the main menu.
+				Text = FText::FromString(TEXT("Hlavní nabídku se nepodařilo otevřít."));
+				break;
+
+			case 17: // Could not save settings.
+				Text = FText::FromString(TEXT("Nastavení se nepodařilo uložit."));
+				break;
+
+			case 18: // Current: {0}
+				Text = FText::FromString(TEXT("Aktuálně: {0}"));
+				break;
+
+			case 19: // Display
+				Text = FText::FromString(TEXT("Zobrazení"));
+				break;
+
+			case 20: // Effects Volume
+				Text = FText::FromString(TEXT("Hlasitost efektů"));
+				break;
+
+			case 21: // Exit
+				Text = FText::FromString(TEXT("Ukončit"));
+				break;
+
+			case 22: // FULL VICTORY
+				Text = FText::FromString(TEXT("ÚPLNÉ VÍTĚZSTVÍ"));
+				break;
+
+			case 23: // Fire Cannon
+				Text = FText::FromString(TEXT("Střelba z kanónu"));
+				break;
+
+			case 24: // Frame Rate Limit
+				Text = FText::FromString(TEXT("Limit snímkové frekvence"));
+				break;
+
+			case 25: // Free Look
+				Text = FText::FromString(TEXT("Volný pohled"));
+				break;
+
+			case 26: // Fullscreen
+				Text = FText::FromString(TEXT("Celá obrazovka"));
+				break;
+
+			case 27: // Graphics Quality
+				Text = FText::FromString(TEXT("Kvalita grafiky"));
+				break;
+
+			case 28: // High
+				Text = FText::FromString(TEXT("Vysoká"));
+				break;
+
+			case 29: // Keep
+				Text = FText::FromString(TEXT("Ponechat"));
+				break;
+
+			case 30: // Keep these display settings?
+				Text = FText::FromString(TEXT("Ponechat tato nastavení zobrazení?"));
+				break;
+
+			case 31: // Keep these display settings? Reverting in {0} seconds.
+				Text = FText::FromString(TEXT("Ponechat tato nastavení zobrazení? Obnovení za {0} sekund."));
+				break;
+
+			case 32: // Key {0} is already in use.
+				Text = FText::FromString(TEXT("Klávesa {0} se již používá."));
+				break;
+
+			case 33: // LMB
+				Text = FText::FromString(TEXT("LMB"));
+				break;
+
+			case 34: // Language
+				Text = FText::FromString(TEXT("Jazyk"));
+				break;
+
+			case 35: // Launch Missile
+				Text = FText::FromString(TEXT("Odpálení rakety"));
+				break;
+
+			case 36: // Loading...
+				Text = FText::FromString(TEXT("Načítání..."));
+				break;
+
+			case 37: // Lock Target
+				Text = FText::FromString(TEXT("Zamknutí cíle"));
+				break;
+
+			case 38: // Low
+				Text = FText::FromString(TEXT("Nízká"));
+				break;
+
+			case 39: // MISSION FAILED
+				Text = FText::FromString(TEXT("MISE SELHALA"));
+				break;
+
+			case 40: // MMB
+				Text = FText::FromString(TEXT("MMB"));
+				break;
+
+			case 41: // Main Menu
+				Text = FText::FromString(TEXT("Hlavní nabídka"));
+				break;
+
+			case 42: // Main menu class is not assigned.
+				Text = FText::FromString(TEXT("Třída hlavní nabídky není přiřazena."));
+				break;
+
+			case 43: // Master Volume
+				Text = FText::FromString(TEXT("Celková hlasitost"));
+				break;
+
+			case 44: // Medium
+				Text = FText::FromString(TEXT("Střední"));
+				break;
+
+			case 45: // Move Backward
+				Text = FText::FromString(TEXT("Pohyb dozadu"));
+				break;
+
+			case 46: // Move Forward
+				Text = FText::FromString(TEXT("Pohyb vpřed"));
+				break;
+
+			case 47: // Music Volume
+				Text = FText::FromString(TEXT("Hlasitost hudby"));
+				break;
+
+			case 48: // PARTIAL VICTORY
+				Text = FText::FromString(TEXT("ČÁSTEČNÉ VÍTĚZSTVÍ"));
+				break;
+
+			case 49: // Pause
+				Text = FText::FromString(TEXT("Pauza"));
+				break;
+
+			case 50: // Play
+				Text = FText::FromString(TEXT("Hrát"));
+				break;
+
+			case 51: // Please wait
+				Text = FText::FromString(TEXT("Čekejte prosím"));
+				break;
+
+			case 52: // Press a key...
+				Text = FText::FromString(TEXT("Stiskněte klávesu..."));
+				break;
+
+			case 53: // Previous display settings restored.
+				Text = FText::FromString(TEXT("Předchozí nastavení zobrazení byla obnovena."));
+				break;
+
+			case 54: // Protect the allied convoy!
+				Text = FText::FromString(TEXT("Ochraň spojenecký konvoj!"));
+				break;
+
+			case 55: // RETURN TO THE COMBAT AREA
+				Text = FText::FromString(TEXT("VRAŤ SE DO BOJOVÉ OBLASTI"));
+				break;
+
+			case 56: // RMB
+				Text = FText::FromString(TEXT("RMB"));
+				break;
+
+			case 57: // Reload
+				Text = FText::FromString(TEXT("Přebíjení"));
+				break;
+
+			case 58: // Reload at any supply post
+				Text = FText::FromString(TEXT("Doplň munici na libovolném zásobovacím stanovišti"));
+				break;
+
+			case 59: // Reset Section
+				Text = FText::FromString(TEXT("Obnovit sekci"));
+				break;
+
+			case 60: // Resolution
+				Text = FText::FromString(TEXT("Rozlišení"));
+				break;
+
+			case 61: // Restart
+				Text = FText::FromString(TEXT("Restartovat"));
+				break;
+
+			case 62: // Resume
+				Text = FText::FromString(TEXT("Pokračovat"));
+				break;
+
+			case 63: // Return to  Post to Reload
+				Text = FText::FromString(TEXT("Vrať se na stanoviště a doplň munici"));
+				break;
+
+			case 64: // Revert
+				Text = FText::FromString(TEXT("Vrátit změny"));
+				break;
+
+			case 65: // SETTINGS
+				Text = FText::FromString(TEXT("NASTAVENÍ"));
+				break;
+
+			case 66: // Scope Zoom
+				Text = FText::FromString(TEXT("Přiblížení zaměřovače"));
+				break;
+
+			case 67: // Section reset. Click Apply to save.
+				Text = FText::FromString(TEXT("Sekce byla obnovena. Kliknutím na Použít uložíte změny."));
+				break;
+
+			case 68: // Select
+				Text = FText::FromString(TEXT("Vybrat"));
+				break;
+
+			case 69: // Settings
+				Text = FText::FromString(TEXT("Nastavení"));
+				break;
+
+			case 70: // TARGET DESTROYED
+				Text = FText::FromString(TEXT("CÍL ZNIČEN"));
+				break;
+
+			case 71: // This key is reserved or unsupported.
+				Text = FText::FromString(TEXT("Tato klávesa je vyhrazena nebo není podporována."));
+				break;
+
+			case 72: // Turn Left
+				Text = FText::FromString(TEXT("Zatáčení doleva"));
+				break;
+
+			case 73: // Turn Right
+				Text = FText::FromString(TEXT("Zatáčení doprava"));
+				break;
+
+			case 74: // Unlimited
+				Text = FText::FromString(TEXT("Bez omezení"));
+				break;
+
+			case 75: // Vertical Sync
+				Text = FText::FromString(TEXT("Vertikální synchronizace"));
+				break;
+
+			case 76: // Window Mode
+				Text = FText::FromString(TEXT("Režim okna"));
+				break;
+
+			case 77: // Windowed
+				Text = FText::FromString(TEXT("V okně"));
+				break;
+
+			case 78: // You betrayed your comrades
+				Text = FText::FromString(TEXT("Zradil jsi své spolubojovníky"));
+				break;
+
+			case 79: // You betrayed your homeland
+				Text = FText::FromString(TEXT("Zradil jsi svou vlast"));
+				break;
+
+			case 80: // You failed to protect your allies.
+				Text = FText::FromString(TEXT("Nedokázal jsi ochránit své spojence."));
+				break;
+
+			case 81: // You failed to protect yourself and your allies.
+				Text = FText::FromString(TEXT("Nedokázal jsi ochránit sebe ani své spojence."));
+				break;
+
+			case 82: // You fled the battlefield! You are a deserter! Your actions cost your allies their lives!
+				Text = FText::FromString(TEXT("Utekl jsi z bojiště! Jsi dezertér! Tvé činy stály tvé spojence život!\nOperaci nepřežila žádná spojenecká jednotka"));
+				break;
+
+			case 83: // You survived and escorted the remaining allied units to safety
+				Text = FText::FromString(TEXT("Přežil jsi a doprovodil zbývající spojenecké jednotky do bezpečí"));
+				break;
+
+			case 84: // You survived and successfully protected all allied units
+				Text = FText::FromString(TEXT("Přežil jsi a úspěšně ochránil všechny spojenecké jednotky"));
+				break;
+
+			case 85: // H — Toggle Controls Help
+				Text = FText::FromString(TEXT("H — Zobrazit / skrýt nápovědu k ovládání\nLMB — Střelba z hlavního kanónu\nSpace — Odpálit raketu\nR — Zapnout / vypnout přebíjení raket\nF — Zamknout / odemknout cíl (pohled přes zaměřovač)"));
+				break;
+
+			case 86: // Left Shift — Toggle Scope View
+				Text = FText::FromString(TEXT("Left Shift — Zapnout / vypnout pohled přes zaměřovač\nDržet C — Volný pohled (vnější pohled)\nZ — Přepnout přiblížení\nDržet RMB — Přiblížit (pohled přes zaměřovač)"));
+				break;
+
+			case 87: // W — Move Forward
+				Text = FText::FromString(TEXT("W — Pohyb vpřed\nS — Brzdění / couvání\nA / D — Zatáčení doleva / doprava\nMyš — Míření / rozhlížení"));
+				break;
+
+			case 88: // Scope zoom
+				Text = FText::FromString(TEXT("Přiblížení zaměřovače"));
+				break;
+
+			case 89: // Fire cannon
+				Text = FText::FromString(TEXT("Střelba z kanónu"));
+				break;
+
+			case 90: // Launch missile
+				Text = FText::FromString(TEXT("Odpálení rakety"));
+				break;
+
+			case 91: // Move forward
+				Text = FText::FromString(TEXT("Pohyb vpřed"));
+				break;
+
+			case 92: // Turn left
+				Text = FText::FromString(TEXT("Zatáčení doleva"));
+				break;
+
+			case 93: // Turn right
+				Text = FText::FromString(TEXT("Zatáčení doprava"));
+				break;
+
+			case 94: // Switch camera / Zoom in
+				Text = FText::FromString(TEXT("Změna kamery / Přiblížení"));
+				break;
+
+			case 95: // Free look
+				Text = FText::FromString(TEXT("Volný pohled"));
+				break;
+
+			case 96: // Lock target
+				Text = FText::FromString(TEXT("Zamknutí cíle"));
+				break;
+
+			}
+			break;
+
+		case 12: // HU
+			switch (TextIndex)
+			{
+			case 0: // APEX BARRAGE
+				Text = FText::FromString(TEXT("APEX BARRAGE"));
+				break;
+
+			case 1: // Aim
+				Text = FText::FromString(TEXT("Célzás"));
+				break;
+
+			case 2: // Apply
+				Text = FText::FromString(TEXT("Alkalmaz"));
+				break;
+
+			case 3: // Audio
+				Text = FText::FromString(TEXT("Hang"));
+				break;
+
+			case 4: // Back
+				Text = FText::FromString(TEXT("Vissza"));
+				break;
+
+			case 5: // Borderless (Desktop Resolution)
+				Text = FText::FromString(TEXT("Szegély nélküli (az asztal felbontása)"));
+				break;
+
+			case 6: // Brake
+				Text = FText::FromString(TEXT("Fékezés"));
+				break;
+
+			case 7: // CONTROLS:
+				Text = FText::FromString(TEXT("IRÁNYÍTÁS:"));
+				break;
+
+			case 8: // Click Apply to save volume settings.
+				Text = FText::FromString(TEXT("A hangerő-beállítások mentéséhez kattints az Alkalmaz gombra."));
+				break;
+
+			case 9: // Click Apply to save your bindings.
+				Text = FText::FromString(TEXT("A billentyűkiosztás mentéséhez kattints az Alkalmaz gombra."));
+				break;
+
+			case 10: // Click Apply to save your changes.
+				Text = FText::FromString(TEXT("A módosítások mentéséhez kattints az Alkalmaz gombra."));
+				break;
+
+			case 11: // Click Apply to save your language.
+				Text = FText::FromString(TEXT("A kiválasztott nyelv mentéséhez kattints az Alkalmaz gombra."));
+				break;
+
+			case 12: // Click a binding, then press a key. Esc cancels. Defaults are on the right.
+				Text = FText::FromString(TEXT("Kattints egy hozzárendelt billentyűre, majd nyomj meg egy újat. Az Esc megszakítja a műveletet. Az alapértelmezett billentyűk jobb oldalon láthatók."));
+				break;
+
+			case 13: // Confirm display changes within 15 seconds.
+				Text = FText::FromString(TEXT("15 másodpercen belül erősítsd meg a megjelenítési módosításokat."));
+				break;
+
+			case 14: // Controls
+				Text = FText::FromString(TEXT("Irányítás"));
+				break;
+
+			case 15: // Controls Help
+				Text = FText::FromString(TEXT("Irányítási súgó"));
+				break;
+
+			case 16: // Could not open the main menu.
+				Text = FText::FromString(TEXT("Nem sikerült megnyitni a főmenüt."));
+				break;
+
+			case 17: // Could not save settings.
+				Text = FText::FromString(TEXT("Nem sikerült menteni a beállításokat."));
+				break;
+
+			case 18: // Current: {0}
+				Text = FText::FromString(TEXT("Jelenlegi: {0}"));
+				break;
+
+			case 19: // Display
+				Text = FText::FromString(TEXT("Megjelenítés"));
+				break;
+
+			case 20: // Effects Volume
+				Text = FText::FromString(TEXT("Effektek hangereje"));
+				break;
+
+			case 21: // Exit
+				Text = FText::FromString(TEXT("Kilépés"));
+				break;
+
+			case 22: // FULL VICTORY
+				Text = FText::FromString(TEXT("TELJES GYŐZELEM"));
+				break;
+
+			case 23: // Fire Cannon
+				Text = FText::FromString(TEXT("Ágyútűz"));
+				break;
+
+			case 24: // Frame Rate Limit
+				Text = FText::FromString(TEXT("Képkockasebesség korlátja"));
+				break;
+
+			case 25: // Free Look
+				Text = FText::FromString(TEXT("Szabad nézet"));
+				break;
+
+			case 26: // Fullscreen
+				Text = FText::FromString(TEXT("Teljes képernyő"));
+				break;
+
+			case 27: // Graphics Quality
+				Text = FText::FromString(TEXT("Grafikai minőség"));
+				break;
+
+			case 28: // High
+				Text = FText::FromString(TEXT("Magas"));
+				break;
+
+			case 29: // Keep
+				Text = FText::FromString(TEXT("Megtartás"));
+				break;
+
+			case 30: // Keep these display settings?
+				Text = FText::FromString(TEXT("Megtartod ezeket a megjelenítési beállításokat?"));
+				break;
+
+			case 31: // Keep these display settings? Reverting in {0} seconds.
+				Text = FText::FromString(TEXT("Megtartod ezeket a megjelenítési beállításokat? Visszaállítás {0} másodperc múlva."));
+				break;
+
+			case 32: // Key {0} is already in use.
+				Text = FText::FromString(TEXT("A(z) {0} billentyű már használatban van."));
+				break;
+
+			case 33: // LMB
+				Text = FText::FromString(TEXT("LMB"));
+				break;
+
+			case 34: // Language
+				Text = FText::FromString(TEXT("Nyelv"));
+				break;
+
+			case 35: // Launch Missile
+				Text = FText::FromString(TEXT("Rakétaindítás"));
+				break;
+
+			case 36: // Loading...
+				Text = FText::FromString(TEXT("Betöltés..."));
+				break;
+
+			case 37: // Lock Target
+				Text = FText::FromString(TEXT("Célpont befogása"));
+				break;
+
+			case 38: // Low
+				Text = FText::FromString(TEXT("Alacsony"));
+				break;
+
+			case 39: // MISSION FAILED
+				Text = FText::FromString(TEXT("SIKERTELEN KÜLDETÉS"));
+				break;
+
+			case 40: // MMB
+				Text = FText::FromString(TEXT("MMB"));
+				break;
+
+			case 41: // Main Menu
+				Text = FText::FromString(TEXT("Főmenü"));
+				break;
+
+			case 42: // Main menu class is not assigned.
+				Text = FText::FromString(TEXT("A főmenü osztálya nincs hozzárendelve."));
+				break;
+
+			case 43: // Master Volume
+				Text = FText::FromString(TEXT("Fő hangerő"));
+				break;
+
+			case 44: // Medium
+				Text = FText::FromString(TEXT("Közepes"));
+				break;
+
+			case 45: // Move Backward
+				Text = FText::FromString(TEXT("Hátramenet"));
+				break;
+
+			case 46: // Move Forward
+				Text = FText::FromString(TEXT("Előremenet"));
+				break;
+
+			case 47: // Music Volume
+				Text = FText::FromString(TEXT("Zene hangereje"));
+				break;
+
+			case 48: // PARTIAL VICTORY
+				Text = FText::FromString(TEXT("RÉSZLEGES GYŐZELEM"));
+				break;
+
+			case 49: // Pause
+				Text = FText::FromString(TEXT("Szünet"));
+				break;
+
+			case 50: // Play
+				Text = FText::FromString(TEXT("Játék indítása"));
+				break;
+
+			case 51: // Please wait
+				Text = FText::FromString(TEXT("Kérlek, várj"));
+				break;
+
+			case 52: // Press a key...
+				Text = FText::FromString(TEXT("Nyomj meg egy billentyűt..."));
+				break;
+
+			case 53: // Previous display settings restored.
+				Text = FText::FromString(TEXT("A korábbi megjelenítési beállítások visszaállítva."));
+				break;
+
+			case 54: // Protect the allied convoy!
+				Text = FText::FromString(TEXT("Védd meg a szövetséges konvojt!"));
+				break;
+
+			case 55: // RETURN TO THE COMBAT AREA
+				Text = FText::FromString(TEXT("TÉRJ VISSZA A HARCTÉRRE"));
+				break;
+
+			case 56: // RMB
+				Text = FText::FromString(TEXT("RMB"));
+				break;
+
+			case 57: // Reload
+				Text = FText::FromString(TEXT("Újratöltés"));
+				break;
+
+			case 58: // Reload at any supply post
+				Text = FText::FromString(TEXT("Töltsd fel a lőszert bármelyik utánpótlási ponton"));
+				break;
+
+			case 59: // Reset Section
+				Text = FText::FromString(TEXT("Szakasz visszaállítása"));
+				break;
+
+			case 60: // Resolution
+				Text = FText::FromString(TEXT("Felbontás"));
+				break;
+
+			case 61: // Restart
+				Text = FText::FromString(TEXT("Újraindítás"));
+				break;
+
+			case 62: // Resume
+				Text = FText::FromString(TEXT("Folytatás"));
+				break;
+
+			case 63: // Return to  Post to Reload
+				Text = FText::FromString(TEXT("Térj vissza az utánpótlási pontra a lőszer feltöltéséhez"));
+				break;
+
+			case 64: // Revert
+				Text = FText::FromString(TEXT("Visszaállítás"));
+				break;
+
+			case 65: // SETTINGS
+				Text = FText::FromString(TEXT("BEÁLLÍTÁSOK"));
+				break;
+
+			case 66: // Scope Zoom
+				Text = FText::FromString(TEXT("Irányzék nagyítása"));
+				break;
+
+			case 67: // Section reset. Click Apply to save.
+				Text = FText::FromString(TEXT("A szakasz visszaállítva. A mentéshez kattints az Alkalmaz gombra."));
+				break;
+
+			case 68: // Select
+				Text = FText::FromString(TEXT("Kiválasztás"));
+				break;
+
+			case 69: // Settings
+				Text = FText::FromString(TEXT("Beállítások"));
+				break;
+
+			case 70: // TARGET DESTROYED
+				Text = FText::FromString(TEXT("CÉLPONT MEGSEMMISÍTVE"));
+				break;
+
+			case 71: // This key is reserved or unsupported.
+				Text = FText::FromString(TEXT("Ez a billentyű fenntartott vagy nem támogatott."));
+				break;
+
+			case 72: // Turn Left
+				Text = FText::FromString(TEXT("Balra fordulás"));
+				break;
+
+			case 73: // Turn Right
+				Text = FText::FromString(TEXT("Jobbra fordulás"));
+				break;
+
+			case 74: // Unlimited
+				Text = FText::FromString(TEXT("Korlátlan"));
+				break;
+
+			case 75: // Vertical Sync
+				Text = FText::FromString(TEXT("Függőleges szinkronizálás"));
+				break;
+
+			case 76: // Window Mode
+				Text = FText::FromString(TEXT("Ablakmód"));
+				break;
+
+			case 77: // Windowed
+				Text = FText::FromString(TEXT("Ablakos"));
+				break;
+
+			case 78: // You betrayed your comrades
+				Text = FText::FromString(TEXT("Elárultad a bajtársaidat"));
+				break;
+
+			case 79: // You betrayed your homeland
+				Text = FText::FromString(TEXT("Elárultad a hazádat"));
+				break;
+
+			case 80: // You failed to protect your allies.
+				Text = FText::FromString(TEXT("Nem sikerült megvédened a szövetségeseidet."));
+				break;
+
+			case 81: // You failed to protect yourself and your allies.
+				Text = FText::FromString(TEXT("Nem sikerült megvédened magadat és a szövetségeseidet."));
+				break;
+
+			case 82: // You fled the battlefield! You are a deserter! Your actions cost your allies their lives!
+				Text = FText::FromString(TEXT("Elmenekültél a csatatérről! Dezertőr vagy! Tetteid a szövetségeseid életébe kerültek!\nEgyetlen szövetséges egység sem élte túl a hadműveletet"));
+				break;
+
+			case 83: // You survived and escorted the remaining allied units to safety
+				Text = FText::FromString(TEXT("Túlélted a bevetést, és biztonságba kísérted a megmaradt szövetséges egységeket"));
+				break;
+
+			case 84: // You survived and successfully protected all allied units
+				Text = FText::FromString(TEXT("Túlélted a bevetést, és sikeresen megvédted az összes szövetséges egységet"));
+				break;
+
+			case 85: // H — Toggle Controls Help
+				Text = FText::FromString(TEXT("H — Irányítási súgó megjelenítése / elrejtése\nLMB — Főfegyver elsütése\nSpace — Rakétaindítás\nR — Rakéta-újratöltés be- / kikapcsolása\nF — Célpont befogása / elengedése (irányzéknézet)"));
+				break;
+
+			case 86: // Left Shift — Toggle Scope View
+				Text = FText::FromString(TEXT("Left Shift — Irányzéknézet be- / kikapcsolása\nC nyomva tartása — Szabad nézet (külső nézet)\nZ — Nagyítás váltása\nRMB nyomva tartása — Nagyítás (irányzéknézet)"));
+				break;
+
+			case 87: // W — Move Forward
+				Text = FText::FromString(TEXT("W — Előremenet\nS — Fékezés / hátramenet\nA / D — Balra / jobbra fordulás\nEgér — Célzás / körülnézés"));
+				break;
+
+			case 88: // Scope zoom
+				Text = FText::FromString(TEXT("Irányzék nagyítása"));
+				break;
+
+			case 89: // Fire cannon
+				Text = FText::FromString(TEXT("Ágyútűz"));
+				break;
+
+			case 90: // Launch missile
+				Text = FText::FromString(TEXT("Rakétaindítás"));
+				break;
+
+			case 91: // Move forward
+				Text = FText::FromString(TEXT("Előremenet"));
+				break;
+
+			case 92: // Turn left
+				Text = FText::FromString(TEXT("Balra fordulás"));
+				break;
+
+			case 93: // Turn right
+				Text = FText::FromString(TEXT("Jobbra fordulás"));
+				break;
+
+			case 94: // Switch camera / Zoom in
+				Text = FText::FromString(TEXT("Kameraváltás / Nagyítás"));
+				break;
+
+			case 95: // Free look
+				Text = FText::FromString(TEXT("Szabad nézet"));
+				break;
+
+			case 96: // Lock target
+				Text = FText::FromString(TEXT("Célpont befogása"));
+				break;
+
+			}
+			break;
+
 		default: // EN
 			switch (TextIndex)
 			{
@@ -2721,14 +5374,14 @@ namespace
 		static const TArray<TPair<FString, int32>> Labels = []
 		{
 			TArray<TPair<FString, int32>> Result;
-			Result.Reserve(GameTextCount * 6);
+			Result.Reserve(GameTextCount * 12);
 
 			// Prefer exact English sources before matching an existing translation.
 			for (int32 Index = 0; Index < GameTextCount; ++Index)
 				Result.Emplace(ManualGameText(Index, 1).ToString(), Index);
 
 			for (int32 Index = 0; Index < GameTextCount; ++Index)
-				for (int32 Language = 2; Language <= 6; ++Language)
+				for (int32 Language = 2; Language <= 12; ++Language)
 					Result.Emplace(ManualGameText(Index, Language).ToString(), Index);
 
 			return Result;
@@ -2761,20 +5414,22 @@ FText UGameTranslationsFunctionLibrary::TranslateString(const FString& Source)
 
 FName UGameTranslationsFunctionLibrary::GetLanguage()
 {
-    return LanguageCodes()[FMath::Clamp(LanguageNum - 1, 0, 5)];
+    return LanguageCodes()[FMath::Clamp(LanguageNum - 1, 0, 11)];
 }
 
 
 const TArray<FName>& UGameTranslationsFunctionLibrary::LanguageCodes()
 {
-    static const TArray<FName> Codes = {TEXT("EN"), TEXT("RU"), TEXT("FR"), TEXT("LV"), TEXT("ZH"), TEXT("ES")};
+    static const TArray<FName> Codes = {TEXT("EN"), TEXT("RU"), TEXT("FR"), TEXT("LV"), TEXT("ZH"), TEXT("ES"), 
+		TEXT("BS"), TEXT("PT"), TEXT("SQ"), TEXT("SK"), TEXT("CS"), TEXT("HU")};
     return Codes;
 }
 
 
 const TArray<FString>& UGameTranslationsFunctionLibrary::LanguageNames()
 {
-    static const TArray<FString> Names = {TEXT("English"), TEXT("Русский"), TEXT("Français"), TEXT("Latviešu"), TEXT("简体中文"), TEXT("Español")};
+    static const TArray<FString> Names = {TEXT("English"), TEXT("Русский"), TEXT("Français"), TEXT("Latviešu"), TEXT("简体中文"), 
+		TEXT("Español"), TEXT("Bosanski"), TEXT("Português") , TEXT("Shqip"), TEXT("Slovenčina") , TEXT("Čeština") , TEXT("Magyar")};
     return Names;
 }
 

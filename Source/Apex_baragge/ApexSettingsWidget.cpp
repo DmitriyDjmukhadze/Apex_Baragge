@@ -115,22 +115,45 @@ void UApexKeyBindingRow::Configure(UApexSettingsWidget* Menu, int32 Index, const
 TSharedRef<SWidget> UApexKeyBindingRow::RebuildWidget()
 {
     if (!WidgetTree) WidgetTree = NewObject<UWidgetTree>(this);
+
+    auto* Background = WidgetTree->ConstructWidget<UBorder>();
+
+    Background->SetBrush(*FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")));
+    Background->SetPadding(FMargin(12.f, 6.f));
+    Background->SetHorizontalAlignment(HAlign_Fill);
+    Background->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+
+    if (RowIndex % 2 == 0)
+    {
+        Background->SetBrushColor(FLinearColor(1.f, 1.f, 1.f, 0.08f));
+    }
+    else
+    {
+        Background->SetBrushColor(FLinearColor(0.35f, 0.35f, 0.35f, 0.08f));
+    }
+
     auto* Box = WidgetTree->ConstructWidget<UHorizontalBox>();
-    WidgetTree->RootWidget = Box;
+
+    Background->AddChild(Box);
+    WidgetTree->RootWidget = Background;
+
     auto* NameSlot = Box->AddChildToHorizontalBox(Text(WidgetTree, Data.Label.ToString(), 16));
     NameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     NameSlot->SetVerticalAlignment(VAlign_Center);
     Selector = WidgetTree->ConstructWidget<UInputKeySelector>();
     FTextBlockStyle KeyTextStyle;
+
     auto KeyFont = GetDefault<UTextBlock>()->GetFont();
     KeyFont.Size = 15;
     KeyFont.TypefaceFontName = TEXT("Regular");
     KeyTextStyle.SetFont(KeyFont);
     KeyTextStyle.SetColorAndOpacity(FSlateColor(FLinearColor::White));
     Selector->SetTextStyle(KeyTextStyle);
+
     auto KeyButtonStyle = DarkButtonStyle();
     KeyButtonStyle.SetNormalPadding(FMargin(4));
     KeyButtonStyle.SetPressedPadding(FMargin(4));
+
     Selector->SetButtonStyle(KeyButtonStyle);
     Selector->SetMargin(FMargin(0));
     Selector->SetAllowGamepadKeys(false);
@@ -140,25 +163,31 @@ TSharedRef<SWidget> UApexKeyBindingRow::RebuildWidget()
     Selector->SetNoKeySpecifiedText(UGameTranslationsFunctionLibrary::TranslateString(TEXT("Select")));
     Selector->SetSelectedKey(FInputChord(Data.CurrentKey));
     Selector->OnKeySelected.AddDynamic(this, &ThisClass::KeySelected);
+
     auto* KeyBox = WidgetTree->ConstructWidget<USizeBox>();
     KeyBox->SetWidthOverride(205.f);
     KeyBox->SetHeightOverride(40.f);
     KeyBox->AddChild(Selector);
     Box->AddChildToHorizontalBox(KeyBox)->SetPadding(FMargin(10, 0));
+
     // Use short mouse button names so the default key label fits inside its column.
     FString DefaultName = Data.DefaultKey.GetDisplayName().ToString();
     if (Data.DefaultKey == EKeys::LeftMouseButton)
         DefaultName = TEXT("LMB");
+
     else if (Data.DefaultKey == EKeys::RightMouseButton)
         DefaultName = TEXT("RMB");
+
     else if (Data.DefaultKey == EKeys::MiddleMouseButton)
         DefaultName = TEXT("MMB");
+
     auto* Default = Text(WidgetTree, DefaultName, 14);
     Default->SetColorAndOpacity(FLinearColor(.5f, .6f, .55f));
     auto* DefaultBox = WidgetTree->ConstructWidget<USizeBox>();
     DefaultBox->SetWidthOverride(95.f);
     DefaultBox->AddChild(Default);
     Box->AddChildToHorizontalBox(DefaultBox)->SetVerticalAlignment(VAlign_Center);
+
     return Super::RebuildWidget();
 }
 
@@ -576,7 +605,7 @@ bool UApexSettingsWidget::CommitSettings()
 {
     if (!Settings ||
         !Settings->SavePreferences(DraftOverrides, Master->GetValue(), Effects->GetValue(), Music->GetValue(),
-            UGameTranslationsFunctionLibrary::LanguageCodes()[FMath::Clamp(LanguageChoice->GetSelectedIndex(), 0, 5)]))
+            UGameTranslationsFunctionLibrary::LanguageCodes()[FMath::Clamp(LanguageChoice->GetSelectedIndex(), 0, 11)]))
     {
         SetStatus(TEXT("Could not save settings."), true);
         return false;

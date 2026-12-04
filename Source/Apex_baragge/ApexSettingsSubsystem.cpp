@@ -32,13 +32,11 @@ namespace
     }
 }
 
-
 // Combine the action path and default key into a stable binding identifier.
 FString UApexSettingsSubsystem::BindingId(const FString& ActionPath, const FKey& Key)
 {
     return ActionPath + TEXT("|") + Key.ToString();
 }
-
 
 // Check whether the key can be assigned in the controls menu.
 bool UApexSettingsSubsystem::IsBindable(const FKey& Key)
@@ -46,7 +44,6 @@ bool UApexSettingsSubsystem::IsBindable(const FKey& Key)
     return Key.IsValid() && !Key.IsAxis1D() && !Key.IsAxis2D() && !Key.IsAxis3D() && !Key.IsGamepadKey() &&
            !Key.IsTouch() && Key != EKeys::Escape && Key != EKeys::Tilde;
 }
-
 
 // Load saved preferences, input mappings and audio assets.
 void UApexSettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -89,7 +86,6 @@ void UApexSettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     MapLoadedHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &ThisClass::OnMapLoaded);
 }
 
-
 // Remove the map callback and restore the original input mappings.
 void UApexSettingsSubsystem::Deinitialize()
 {
@@ -102,7 +98,6 @@ void UApexSettingsSubsystem::Deinitialize()
     Super::Deinitialize();
 }
 
-
 // Return the control bindings with saved key overrides applied.
 TArray<FApexControlBinding> UApexSettingsSubsystem::GetBindings() const
 {
@@ -111,7 +106,6 @@ TArray<FApexControlBinding> UApexSettingsSubsystem::GetBindings() const
         if (const FKey* Key = Saved->KeyOverrides.Find(Binding.Id)) Binding.CurrentKey = *Key;
     return Result;
 }
-
 
 // Reject unsupported keys and conflicts with other bindings.
 bool UApexSettingsSubsystem::ValidateOverrides(const TMap<FString, FKey>& Overrides, FText& Error) const
@@ -141,7 +135,6 @@ bool UApexSettingsSubsystem::ValidateOverrides(const TMap<FString, FKey>& Overri
     return true;
 }
 
-
 // Update the input mappings and rebuild each local player input context.
 void UApexSettingsSubsystem::ApplyBindings()
 {
@@ -156,7 +149,6 @@ void UApexSettingsSubsystem::ApplyBindings()
             Enhanced->RequestRebuildControlMappings(FModifyContextOptions(),
                                                     EInputMappingRebuildType::RebuildWithFlush);
 }
-
 
 // Validate and save preferences before applying controls and audio.
 bool UApexSettingsSubsystem::SavePreferences(const TMap<FString, FKey>& Overrides, float Master, float Effects,
@@ -182,13 +174,11 @@ bool UApexSettingsSubsystem::SavePreferences(const TMap<FString, FKey>& Override
     return true;
 }
 
-
 // Apply audio preferences when this game instance loads a map.
 void UApexSettingsSubsystem::OnMapLoaded(UWorld* World)
 {
     if (World && World->GetGameInstance() == GetGameInstance()) ApplyAudio();
 }
-
 
 // Apply saved volume levels to the current world sound mix.
 void UApexSettingsSubsystem::ApplyAudio()
